@@ -632,7 +632,7 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: { type: object, properties: { name: { type: string }, email: { type: string }, notify_ready: { type: boolean } } }
+            schema: { type: object, properties: { name: { type: string }, email: { type: string }, notify_ready: { type: boolean }, program: { type: string, maxLength: 60, nullable: true, example: BS Information Technology, description: 'Course; "" or null clears it' }, grad_year: { type: integer, minimum: 2020, maximum: 2040, nullable: true, example: 2027 } } }
       responses:
         '200': { description: OK }
   /me/favourites/{stallId}:

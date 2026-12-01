@@ -41,7 +41,7 @@
     <div><span>Student ID</span><strong id="prof-sid"></strong></div>
     <button class="prof-id-btn" type="button" id="show-id"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Show ID</button>
   </div>
-  <button class="prof-edit" type="button" data-profile-row="Edit profile" aria-label="Edit profile"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Edit profile</span></button>
+  <button class="prof-edit" type="button" id="edit-profile" aria-label="Edit profile"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Edit profile</span></button>
   </header>
 
   <div class="scroll">
@@ -130,6 +130,36 @@
   <div class="id-dialog-qr"><svg class="qr-svg" viewBox="0 0 21 21" role="img" aria-label="Sample student ID QR code" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><g fill="#132A1E"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/><path d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM9 1h1v2H9zM11 3h2v1h-2zM8 5h1v3H8zM10 8h3v1h-3zM14 9h2v2h-2zM17 8h3v1h-3zM9 10h1v3H9zM12 11h1v2h-1zM1 9h3v1H1zM5 10h2v2H5zM15 13h1v3h-1zM18 12h2v2h-2zM10 15h3v1h-3zM9 17h2v3H9zM13 18h3v1h-3zM17 16h1v4h-1zM19 19h1v1h-1z"/></g></svg></div>
   <form method="dialog"><button class="btn btn-primary" type="submit">Done</button></form>
 </dialog>
+<dialog class="id-dialog edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
+  <form id="edit-form" novalidate>
+    <h2 class="id-dialog-name" id="edit-title">Edit profile</h2>
+    <p class="id-dialog-sub">Your student ID and email can't be changed here.</p>
+    <div class="field">
+      <label for="ed-name">Name</label>
+      <input id="ed-name" type="text" autocomplete="name" maxlength="120" required>
+      <p class="field-error" data-edit-error="name"></p>
+    </div>
+    <div class="field">
+      <label for="ed-program">Course <span class="field-optional">(optional)</span></label>
+      <input id="ed-program" type="text" placeholder="e.g. BS Information Technology" maxlength="60" list="course-list">
+      <datalist id="course-list">
+        <option value="BS Computer Science"><option value="BS Information Technology"><option value="BS Information Systems">
+        <option value="BS Computer Engineering"><option value="BS Civil Engineering"><option value="BS Accountancy">
+        <option value="BS Nursing"><option value="BS Psychology"><option value="AB Communication">
+      </datalist>
+      <p class="field-error" data-edit-error="program"></p>
+    </div>
+    <div class="field">
+      <label for="ed-year">Graduation year <span class="field-optional">(optional)</span></label>
+      <input id="ed-year" type="number" inputmode="numeric" min="2020" max="2040" placeholder="e.g. 2027">
+      <p class="field-error" data-edit-error="grad_year"></p>
+    </div>
+    <div class="edit-actions">
+      <button class="btn btn-secondary" type="button" id="edit-cancel">Cancel</button>
+      <button class="btn btn-primary" type="submit" id="edit-save">Save</button>
+    </div>
+  </form>
+</dialog>
 <script src="js/api.js"></script>
 <script src="app.js"></script>
 <script>
@@ -166,12 +196,89 @@
     document.getElementById('loyalty-card').hidden = false;
   }
 
+  // ---------- course line under the name ----------
+  let me = null;   // the student as last loaded or saved
+  function showProgram(u) {
+    me = u;
+    const el = document.getElementById('prof-program');
+    const text = [u.program, u.grad_year].filter(Boolean).join(' \u00b7 ');
+    if (u.program) {
+      el.textContent = text;
+    } else {
+      // No course yet (e.g. signed up with Google): offer to add it.
+      el.innerHTML = (text ? escapeHtml(text) + ' \u00b7 ' : '') + '<button class="prof-add-course" type="button">+ Add your course</button>';
+      el.querySelector('button').addEventListener('click', () => openEdit('ed-program'));
+    }
+  }
+
+  // ---------- Edit profile: name, course, graduation year → PATCH /me ----------
+  const editDialog = document.getElementById('edit-dialog');
+  const editForm = document.getElementById('edit-form');
+  const ed = {
+    name: document.getElementById('ed-name'),
+    program: document.getElementById('ed-program'),
+    grad_year: document.getElementById('ed-year'),
+  };
+  const editSave = document.getElementById('edit-save');
+
+  function showEditErrors(errors) {
+    editDialog.querySelectorAll('[data-edit-error]').forEach(el => {
+      el.textContent = (errors && errors[el.dataset.editError]) || '';
+    });
+  }
+
+  function openEdit(focusId) {
+    if (!me) return;
+    ed.name.value = me.name || '';
+    ed.program.value = me.program || '';
+    ed.grad_year.value = me.grad_year || '';
+    showEditErrors(null);
+    editDialog.showModal();
+    document.getElementById(focusId || 'ed-name').focus();
+  }
+  document.getElementById('edit-profile').addEventListener('click', () => openEdit());
+  document.getElementById('edit-cancel').addEventListener('click', () => editDialog.close());
+
+  editForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = ed.name.value.trim();
+    const program = ed.program.value.trim();
+    const year = ed.grad_year.value.trim();
+    const errors = {};
+    if (name.length < 2) errors.name = 'Enter your name.';
+    if (year && !(/^\d{4}$/.test(year) && +year >= 2020 && +year <= 2040)) errors.grad_year = 'Enter a year from 2020 to 2040.';
+    showEditErrors(errors);
+    if (Object.keys(errors).length) return;
+
+    // Send only what changed; "" clears the course or year.
+    const changes = {};
+    if (name !== me.name) changes.name = name;
+    if (program !== (me.program || '')) changes.program = program;
+    if (year !== String(me.grad_year || '')) changes.grad_year = year === '' ? '' : Number(year);
+    if (!Object.keys(changes).length) { editDialog.close(); return; }
+
+    editSave.disabled = true;
+    Api.patch('/me', changes)
+      .then(res => {
+        const u = res.user;
+        set('prof-name', u.name);
+        set('prof-avatar', u.initials);
+        set('id-name', u.name);
+        showProgram(u);
+        Auth.save(Auth.token(), u);   // so Home greets them with the new name
+        editDialog.close();
+        showToast('Profile saved');
+      })
+      .catch(err => { showEditErrors(err.fields); if (!Object.keys(err.fields || {}).length) showToast(err.message); })
+      .finally(() => { editSave.disabled = false; });
+  });
+
   Api.get('/me')
     .then(res => {
       const u = res.user;
       set('prof-avatar', u.initials);
       set('prof-name', u.name);
-      set('prof-program', [u.program, u.grad_year].filter(Boolean).join(' \u00b7 '));
+      showProgram(u);
       set('prof-sid', u.student_id);
       set('id-name', u.name);
       set('id-sub', 'Student ID ' + u.student_id);
