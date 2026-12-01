@@ -3,10 +3,10 @@
  * Kantina CRM — customer relationship management API (front controller).
  * Base URL: <crm>/api/v1      Auth: X-Api-Key header (see config 'api_keys')
  *
- * Customers, loyalty points and feedback tickets. Kantina calls it when an
+ * Customers, order history and feedback tickets. Kantina calls it when an
  * order is completed (POST /orders) and when a student sends feedback
- * (POST /tickets). The CRM tells Kantina about point changes and ticket
- * replies with signed webhooks (src/Events.php). Contract: docs/API.md.
+ * (POST /tickets). The CRM tells Kantina about ticket replies
+ * with signed webhooks (src/Events.php). Contract: docs/API.md.
  */
 require __DIR__ . '/lib/bootstrap.php';
 Config::load(dirname(__DIR__), 'crm');
@@ -33,18 +33,15 @@ $r->get('/v1/health', fn() => ['ok' => true, 'app' => 'kantina-crm', 'time' => d
 // Example of a protected route (try it with: curl -H "X-Api-Key: dev-crm-api-key" <crm>/api/v1/whoami)
 $r->get('/v1/whoami', fn(Request $q) => ['client' => $q->attributes['client']], [$apiKey]);
 
-// ---- Orders → loyalty points (idempotent by order_ref) ----
+// ---- Orders → customer history (idempotent by order_ref) ----
 $r->post('/v1/orders', function (Request $q) {
-    [$customer, $earned, $duplicate] = Customers::recordOrder($q->body());
+    [$customer, $duplicate] = Customers::recordOrder($q->body());
     return [
         'customer' => [
             'kantina_user_id' => (int) $customer['kantina_user_id'],
-            'points' => (int) $customer['points'],
-            'tier' => $customer['tier'],
             'orders_count' => (int) $customer['orders_count'],
             'total_spent' => money($customer['total_spent']),
         ],
-        'points_earned' => $earned,
         'duplicate' => $duplicate,
     ];
 }, [$apiKey]);

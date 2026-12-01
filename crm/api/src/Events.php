@@ -3,7 +3,7 @@
  * Webhooks from the CRM to Kantina, signed with HMAC-SHA256
  * (X-Kantina-Signature header, same format as the ERP's webhooks).
  *
- *   Events::send('customer.updated', ['customer' => [...]]);
+ *   Events::send('ticket.updated', ['ticket' => [...]]);
  *
  * Every webhook is stored in crm_webhook_deliveries first, so a failed one
  * can be resent from the admin "Webhooks to Kantina" page.

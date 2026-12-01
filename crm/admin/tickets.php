@@ -45,7 +45,7 @@ if (!empty($_GET['no'])) {
         <h2>Feedback</h2>
         <p class="message"><?= h($t['message']) ?></p>
         <table>
-          <tr><th>Customer</th><td><a href="customers.php?id=<?= (int) $customer['id'] ?>"><?= h($customer['name']) ?></a> <?= tier_badge($customer['tier']) ?><div class="small muted"><?= h($customer['student_id']) ?> · <?= number_format((int) $customer['points']) ?> points</div></td></tr>
+          <tr><th>Customer</th><td><a href="customers.php?id=<?= (int) $customer['id'] ?>"><?= h($customer['name']) ?></a><div class="small muted"><?= h($customer['student_id']) ?></div></td></tr>
           <tr><th>Rating</th><td><?= stars($t['rating'] === null ? null : (int) $t['rating']) ?></td></tr>
           <tr><th>Order</th><td><?= $t['order_ref'] ? '<code>' . h($t['order_ref']) . '</code>' : '<span class="muted">—</span>' ?></td></tr>
           <tr><th>Stall</th><td><?= $t['stall_id'] ? h($t['stall_id']) : '<span class="muted">—</span>' ?></td></tr>
@@ -70,7 +70,6 @@ if (!empty($_GET['no'])) {
           <button class="btn" type="submit">Save and notify Kantina</button>
           <p class="small muted" style="margin:10px 0 0;">A reply is required to resolve a ticket. Saving sends a <code>ticket.updated</code> webhook to Kantina.</p>
         </form>
-        <p class="small muted" style="margin:14px 0 0;">Want to make it up to them? <a href="customers.php?id=<?= (int) $customer['id'] ?>">Add points on their profile</a>.</p>
       </div>
     </div>
     <?php

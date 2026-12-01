@@ -8,7 +8,7 @@ info:
 
     Kantina integrates two other systems:
     * **Kantina ERP**: item master (price, stock), sales ledger, sales reports
-    * **Kantina CRM**: customer records, order history, loyalty points, feedback tickets
+    * **Kantina CRM**: customer records, order history, feedback tickets
 
     Sign in with `POST /auth/login` (student `21-0942` / `kantina123`) or
     `POST /auth/staff/login` (`stall-01` / `kantina123`), then click **Authorize**
@@ -634,8 +634,7 @@ paths:
   /me:
     get:
       tags: [Profile]
-      summary: Profile, stats, favourite stalls and loyalty points
-      description: '`loyalty` ({points, tier}) is Kantina''s copy of the student''s points in Kantina CRM.'
+      summary: Profile, stats and favourite stalls
       responses:
         '200': { description: OK }
     patch:
@@ -833,7 +832,7 @@ paths:
   /integrations/crm/webhook:
     post:
       tags: [Integrations]
-      summary: Receive CRM events (customer.updated, ticket.updated)
+      summary: Receive CRM events (ticket.updated)
       security: [ { webhookSignature: [] } ]
       requestBody:
         required: true

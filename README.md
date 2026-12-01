@@ -11,7 +11,7 @@ Kantina is made of **three separate systems that talk to each other over REST AP
 |---|---|---|---|
 | **Kantina** (student app + store console + REST API) | `kantina/` | users, orders, pickup slots, tables & reservations, payments, notifications, menu content (stalls, descriptions, photos, announcements) | `kantina` |
 | **Kantina ERP** (inventory & sales ledger) | `erp/` | item master (SKU, price, stock), stock movements, sales orders, sales reports | `kantina_erp` |
-| **Kantina CRM** (customer relationship management) | `crm/` | customer records, order history, loyalty points, feedback tickets | `kantina_crm` |
+| **Kantina CRM** (customer relationship management) | `crm/` | customer records, order history, feedback tickets | `kantina_crm` |
 
 Kantina keeps a local copy of the ERP's prices and stock, refreshed by signed webhooks; every order is sent to the ERP as a sales order through a retrying outbox, so orders are never lost when the ERP is offline.
 
@@ -108,7 +108,7 @@ Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 u
 php tests/smoke.php                    # dev.sh ports 8000 / 8001 / 8002
 php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://localhost/IP-Project-Kantina-Group5/erp http://localhost/IP-Project-Kantina-Group5/crm
 ```
-It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations, ERP analytics, CRM loyalty points and feedback tickets, and the CRM's API key check (66 checks).
+It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations, ERP analytics, CRM order history and feedback tickets, and the CRM's API key check (86 checks).
 
 **Integrations status page**: `kantina/admin/integrations.html` (sign in with a staff account). It shows ERP (and CRM) health, the outbox with *Retry now*, received webhooks, emails, and *Sync from ERP now*.
 

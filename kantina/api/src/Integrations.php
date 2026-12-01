@@ -6,7 +6,7 @@
  * Incoming webhooks are:
  *   1. verified  — HMAC-SHA256 signature with the shared secret (else 401)
  *   2. de-duplicated — each event id is processed once (webhook_log)
- *   3. processed — e.g. the ERP price/stock copy or the CRM loyalty points are updated
+ *   3. processed — e.g. the ERP price/stock copy or a feedback ticket's reply is updated
  *   4. logged    — visible on the integrations status page
  */
 final class Integrations
@@ -73,16 +73,10 @@ final class Integrations
         }
     }
 
-    /** CRM events: points changed by an admin, or a ticket reply / status change. */
+    /** CRM events: a ticket reply / status change. */
     public static function handleCrm(string $event, array $data): ?string
     {
         switch ($event) {
-            case 'customer.updated':
-                if (empty($data['customer']['kantina_user_id'])) {
-                    throw new HttpError(400, 'invalid_payload', 'Missing customer.');
-                }
-                Crm::applyLoyalty($data['customer']);
-                return null;
             case 'ticket.updated':
                 if (empty($data['ticket']['external_ref'])) {
                     throw new HttpError(400, 'invalid_payload', 'Missing ticket.');

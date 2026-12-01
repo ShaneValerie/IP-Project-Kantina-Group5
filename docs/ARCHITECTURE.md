@@ -8,7 +8,7 @@ It is built as **three separate systems** that integrate over REST APIs and webh
 
 - **Kantina**: the student app, the store console and the main REST API
 - **Kantina ERP**: inventory, prices and the sales ledger (Enterprise Resource Planning)
-- **Kantina CRM**: customer records, order history, loyalty points and feedback tickets (Customer Relationship Management)
+- **Kantina CRM**: customer records, order history and feedback tickets (Customer Relationship Management)
 
 Each system has its own database and its own admin users, and can run on its own server.
 
@@ -53,7 +53,7 @@ flowchart LR
   API -- "REST + X-Api-Key<br/>sales orders, products, reports" --> EAPI
   EAPI -. "webhooks, HMAC signed<br/>product.updated · stock.low · stock.depleted" .-> API
   API -- "REST + X-Api-Key<br/>completed orders, feedback tickets" --> CAPI
-  CAPI -. "webhooks, HMAC signed<br/>customer.updated · ticket.updated" .-> API
+  CAPI -. "webhooks, HMAC signed<br/>ticket.updated" .-> API
   API -- "HTTPS + api-key<br/>receipts, order ready, reservations" --> BREVO
   FE -- "Google button<br/>ID token" --> GOOGLE
   API -- "HTTPS<br/>check the ID token (tokeninfo)" --> GOOGLE
@@ -77,7 +77,7 @@ flowchart LR
 | Stall profiles, hours, photos, menu names, descriptions, sections, add-ons, announcements | Kantina | edited in the store console |
 | Price, stock, availability, SKU | **ERP** | Kantina keeps a copy, updated by ERP webhooks |
 | Sales ledger, revenue, top items | **ERP** | Kantina's seller analytics call ERP reports |
-| Customer records, purchase history, loyalty points and tier | **CRM** | Kantina sends each completed order; points/tier come back in the response and by CRM webhooks |
+| Customer records, purchase history | **CRM** | Kantina sends each completed order |
 | Feedback and support tickets | **CRM** | Kantina sends each feedback message; replies come back by CRM webhook |
 
 The **SKU** (e.g. `LS-TAPSILOG`) links a Kantina menu item to its ERP product. The **Kantina user id** links a student to their CRM customer record.
@@ -127,7 +127,7 @@ sequenceDiagram
 3. Kantina verifies the HMAC signature, ignores duplicates (event id), and updates its copy of the price/stock.
 4. Students immediately see the new price or "Sold out today". Failed deliveries can be resent from the ERP admin.
 
-### 2.3 Customers and loyalty (Kantina → CRM, outbox + webhooks)
+### 2.3 Customers and feedback (Kantina → CRM, outbox + webhooks)
 
 *Being built in #53 (CRM app) and #54 (Kantina side).*
 
@@ -140,15 +140,13 @@ sequenceDiagram
   T->>K: PATCH /seller/orders/{id}/status {completed}
   K->>K: BEGIN — order completed + outbox crm.order.completed — COMMIT
   K->>C: POST /api/v1/orders {customer, order_ref, amount} (X-Api-Key)
-  C->>C: upsert customer, record the order once (by order_ref), add points, recompute tier
-  C-->>K: 200 {customer: {points, tier}}
-  K->>K: save points and tier on the student's profile
-  A->>C: adjust points / reply to a ticket in the CRM admin
-  C->>K: POST /integrations/crm/webhook {customer.updated or ticket.updated} + signature
-  K->>K: verify signature, de-duplicate, update the profile / feedback
+  C->>C: upsert customer, record the order once (by order_ref), update totals
+  C-->>K: 200 {customer, duplicate}
+  A->>C: reply to a ticket in the CRM admin
+  C->>K: POST /integrations/crm/webhook {ticket.updated} + signature
+  K->>K: verify signature, de-duplicate, update the feedback
 ```
 
-- **Loyalty**: 1 point per ₱10 spent; Bronze below 100 points, Silver 100–299, Gold 300+.
 - **Feedback**: `POST /feedback` saves the message in Kantina and sends `crm.ticket.create` through the outbox. The CRM creates a ticket (idempotent by Kantina's feedback id), and the admin's reply comes back as `ticket.updated`.
 - The outbox means completed orders and feedback are never lost while the CRM is offline.
 
@@ -217,7 +215,7 @@ The receipt, tracking, reservation and student ID pages show a real QR code for 
 | Database | **MySQL / MariaDB** (three databases: `kantina`, `kantina_erp`, `kantina_crm`) | Relational data (orders, stock, ledger) with transactions and row locking; each system owns its own data |
 | Data access | **PDO** with prepared statements | Protects against SQL injection |
 | ERP integration | **Kantina ERP** REST API + signed webhooks | Inventory and the sales ledger live in the ERP, not in the ordering app |
-| CRM integration | **Kantina CRM** REST API + signed webhooks | Customer history, loyalty and feedback live in the CRM, not in the ordering app |
+| CRM integration | **Kantina CRM** REST API + signed webhooks | Customer history and feedback live in the CRM, not in the ordering app |
 | Authentication | **JWT** (HS256), bcrypt passwords | Stateless API sessions for the student app and console |
 | Integration security | API keys, **HMAC-SHA256** webhook signatures | Systems trust only each other |
 | Email (third-party cloud API) | **Brevo transactional email API** | Order and reservation emails over HTTPS; free tier |

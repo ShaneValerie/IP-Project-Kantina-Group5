@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="login">
   <form class="card" method="post">
     <div class="brand-big">Kantina CRM</div>
-    <p class="muted" style="margin-top:0;">Customers, loyalty and feedback.</p>
+    <p class="muted" style="margin-top:0;">Customers and feedback.</p>
     <?php if ($error): ?><div class="flash error" role="alert"><?= h($error) ?></div><?php endif; ?>
     <?= csrf_field() ?>
     <div class="field">

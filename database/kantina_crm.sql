@@ -1,7 +1,7 @@
 -- ============================================================
 -- Kantina CRM database (customer relationship management)
--- Owns: customer records, the customer timeline (orders, point
--- changes, tickets), loyalty points and tiers, feedback tickets,
+-- Owns: customer records, the customer timeline (orders and
+-- tickets), feedback tickets,
 -- CRM admin accounts and the log of webhooks sent to Kantina.
 -- Tables use the crm_ prefix so this can share one database
 -- with the other apps if the host only allows one.
@@ -52,8 +52,6 @@ CREATE TABLE crm_customers (
   email           VARCHAR(120)  NULL,
   orders_count    INT UNSIGNED  NOT NULL DEFAULT 0,
   total_spent     DECIMAL(10,2) NOT NULL DEFAULT 0,
-  points          INT UNSIGNED  NOT NULL DEFAULT 0,
-  tier            ENUM('Bronze','Silver','Gold') NOT NULL DEFAULT 'Bronze',
   first_order_at  DATETIME      NULL,
   last_order_at   DATETIME      NULL,
   created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -66,10 +64,9 @@ CREATE TABLE crm_customers (
 CREATE TABLE crm_interactions (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   customer_id INT UNSIGNED  NOT NULL,
-  type        ENUM('order_completed','points_adjusted','ticket') NOT NULL,
+  type        ENUM('order_completed','ticket') NOT NULL,
   ref         VARCHAR(60)   NOT NULL,
   amount      DECIMAL(10,2) NULL,
-  points      INT           NOT NULL DEFAULT 0,
   note        VARCHAR(255)  NULL,
   created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_crm_interaction (type, ref),
@@ -106,24 +103,19 @@ INSERT INTO crm_admins (username, name, password_hash) VALUES
 -- Demo data: the same three students as Kantina's demo users
 -- (users.id 1–3 in kantina.sql). Ana's two orders match Kantina's
 -- completed demo orders KTN-90155 (₱60) and KTN-90180 (₱150).
--- Loyalty: 1 point per ₱10 spent (rounded down per order);
--- Bronze < 100, Silver 100–299, Gold 300+.
 -- ------------------------------------------------------------
-INSERT INTO crm_customers (id, kantina_user_id, student_id, name, email, orders_count, total_spent, points, tier, first_order_at, last_order_at) VALUES
-(1, 1, '21-0942', 'Ana Reyes',    'ana.reyes@example.com',    2, 210.00, 121, 'Silver',
+INSERT INTO crm_customers (id, kantina_user_id, student_id, name, email, orders_count, total_spent, first_order_at, last_order_at) VALUES
+(1, 1, '21-0942', 'Ana Reyes',    'ana.reyes@example.com',    2, 210.00,
     TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '09:31:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '12:32:00')),
-(2, 2, '22-1188', 'Leo Martinez', 'leo.martinez@example.com', 0,   0.00,  20, 'Bronze', NULL, NULL),
-(3, 3, '23-0571', 'Mia Santos',   'mia.santos@example.com',   0,   0.00, 320, 'Gold',   NULL, NULL);
+(2, 2, '22-1188', 'Leo Martinez', 'leo.martinez@example.com', 0,   0.00, NULL, NULL),
+(3, 3, '23-0571', 'Mia Santos',   'mia.santos@example.com',   0,   0.00, NULL, NULL);
 
-INSERT INTO crm_interactions (customer_id, type, ref, amount, points, note, created_at) VALUES
-(1, 'order_completed', 'KTN-90155', 60.00,   6, 'Kape Kanto',            TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '09:31:00')),
-(1, 'order_completed', 'KTN-90180', 150.00, 15, 'Lola''s Silog',         TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '12:32:00')),
-(1, 'points_adjusted', 'ADJ-SEED-1', NULL, 100, 'Campus food fair bonus (by admin)', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '10:00:00')),
-(1, 'ticket',          'TCK-0001',   NULL,   0, 'Order issue · KTN-90180', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '12:45:00')),
-(2, 'points_adjusted', 'ADJ-SEED-2', NULL,  20, 'Welcome points (by admin)', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 3 DAY), '08:00:00')),
-(2, 'ticket',          'TCK-0002',   NULL,   0, 'Suggestion',              TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '13:10:00')),
-(3, 'points_adjusted', 'ADJ-SEED-3', NULL, 320, 'Moved from the paper loyalty card (by admin)', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 6 DAY), '09:00:00')),
-(3, 'ticket',          'TCK-0003',   NULL,   0, 'Praise',                  TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 4 DAY), '12:20:00'));
+INSERT INTO crm_interactions (customer_id, type, ref, amount, note, created_at) VALUES
+(1, 'order_completed', 'KTN-90155', 60.00,  'Kape Kanto',            TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '09:31:00')),
+(1, 'order_completed', 'KTN-90180', 150.00, 'Lola''s Silog',         TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '12:32:00')),
+(1, 'ticket',          'TCK-0001',   NULL, 'Order issue · KTN-90180', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '12:45:00')),
+(2, 'ticket',          'TCK-0002',   NULL, 'Suggestion',              TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '13:10:00')),
+(3, 'ticket',          'TCK-0003',   NULL, 'Praise',                  TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 4 DAY), '12:20:00'));
 
 INSERT INTO crm_tickets (id, ticket_no, external_ref, customer_id, order_ref, stall_id, category, rating, message, status, reply, created_at, resolved_at) VALUES
 (1, 'TCK-0001', 'FB-1', 1, 'KTN-90180', 'lolas-silog', 'order_issue', 2,

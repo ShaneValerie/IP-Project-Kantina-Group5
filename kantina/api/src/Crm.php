@@ -1,12 +1,11 @@
 <?php
 /**
- * Kantina's side of the Kantina CRM integration (loyalty points and feedback tickets).
+ * Kantina's side of the Kantina CRM integration (customer history and feedback tickets).
  *
  *   Kantina → CRM   through the outbox, so nothing is lost if the CRM is offline:
- *     crm.order.completed  a completed order earns loyalty points   (POST /orders)
+ *     crm.order.completed  a completed order joins their history    (POST /orders)
  *     crm.ticket.create    a student's feedback becomes a ticket     (POST /tickets)
  *   CRM → Kantina   signed webhooks (see Integrations::handleCrm):
- *     customer.updated     an admin changed the points               → users.loyalty_*
  *     ticket.updated       an admin replied / changed the status     → feedback row
  *
  * CRM messages use their own outbox refs ("CRM-KTN-90214", "CRM-FB-12"), so they
@@ -52,18 +51,6 @@ final class Crm
             'completed_at' => date('c'),
         ]);
         return $ref;
-    }
-
-    /** Save the CRM's points/tier on the student (from a POST /orders answer or a customer.updated webhook). */
-    public static function applyLoyalty(array $customer): void
-    {
-        if (empty($customer['kantina_user_id']) || !isset($customer['points'])) {
-            throw new HttpError(400, 'invalid_payload', 'Missing customer points.');
-        }
-        Db::exec(
-            "UPDATE users SET loyalty_points = ?, loyalty_tier = ? WHERE id = ? AND role = 'student'",
-            [max(0, (int) $customer['points']), $customer['tier'] ?? null, (int) $customer['kantina_user_id']]
-        );
     }
 
     /**

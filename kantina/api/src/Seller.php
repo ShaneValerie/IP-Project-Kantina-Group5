@@ -133,7 +133,7 @@ final class Seller
                     }
                 }
                 if ($to === 'completed') {
-                    // Picked up: the student earns loyalty points in Kantina CRM (same transaction, so it can't be lost).
+                    // Picked up: add the order to the student's history in Kantina CRM (same transaction, so it can't be lost).
                     Crm::enqueueOrderCompleted($order);
                 }
             });
