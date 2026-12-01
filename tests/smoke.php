@@ -126,6 +126,11 @@ check('the new account can sign in', $s === 200 && ($b['user']['student_id'] ?? 
 check('same student ID again → 409, with the field named', $s === 409 && isset($b['error']['fields']['student_id']), "HTTP $s");
 [$s, $b] = http('POST', "$K/auth/register", ['student_id' => '2410001', 'password' => 'short'] + $newStudent);
 check('bad student ID and short password → 422', $s === 422 && isset($b['error']['fields']['student_id'], $b['error']['fields']['password']), "HTTP $s");
+[$s, $g] = http('GET', "$K/auth/google");
+check('Google sign-in reports whether it is set up', $s === 200 && array_key_exists('enabled', $g ?? []), "HTTP $s");
+[$s, $b] = http('POST', "$K/auth/google", ['credential' => 'not-a-real-google-token']);
+check(!empty($g['enabled']) ? 'a fake Google token is rejected by Google (401)' : 'Google sign-in not set up → 503',
+    !empty($g['enabled']) ? $s === 401 : $s === 503, ($b['error']['code'] ?? '') . " HTTP $s");
 if (!$student || !$staff1 || !$staff2 || !$student2) {
     exit("\nCannot continue without sign-in. Did you import the demo data (php database/install.php)?\n");
 }

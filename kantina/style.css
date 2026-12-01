@@ -1316,3 +1316,16 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 .field-error:empty{ display:none; }
 .field input[aria-invalid="true"]{ border-color:#B42318; }
 .page-signup .signin-actions{ margin-top:28px; }
+
+/* ---------- Sign in with Google (js/google-signin.js) ---------- */
+.google-area[hidden]{ display:none; }
+.or-divider{ display:flex; align-items:center; gap:12px; margin:22px 0 16px; color:var(--ink-faint); font-size:12.5px; }
+.or-divider::before, .or-divider::after{ content:""; flex:1; height:1px; background:var(--border); }
+.google-btn{ display:flex; justify-content:center; min-height:44px; }
+.google-area .signin-error{ margin-top:12px; }
+.google-finish{ margin-top:18px; padding:16px; border-radius:var(--radius-md); background:var(--page-bg); }
+.google-finish[hidden]{ display:none; }
+.google-finish-title{ margin:0; font-weight:700; font-size:15px; color:var(--ink); }
+.google-finish .field{ margin-top:14px; }
+.google-finish .signin-actions{ margin-top:18px; }
+.google-area:not([hidden]) + .signin-demo{ margin-top:18px; }

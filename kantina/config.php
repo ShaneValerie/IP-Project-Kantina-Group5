@@ -53,5 +53,12 @@ return [
         'from_name' => 'Kantina',
     ],
 
+    // "Sign in with Google" (Google Identity Services). Empty client_id = the Google button is hidden.
+    'google' => [
+        'client_id' => '',                  // from console.cloud.google.com → APIs & Services → Credentials
+        'allowed_domain' => '',             // e.g. 'usc.edu.ph' to accept only school Google accounts ('' = any)
+        'tokeninfo_url' => 'https://oauth2.googleapis.com/tokeninfo',   // Google's token check
+    ],
+
     'request_log' => true,
 ];

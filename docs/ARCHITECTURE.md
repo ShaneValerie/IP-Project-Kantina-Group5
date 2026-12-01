@@ -43,6 +43,7 @@ flowchart LR
   end
 
   BREVO[Brevo<br/>transactional email API]
+  GOOGLE[Google Identity Services<br/>Sign in with Google]
 
   S --> FE
   T --> FE
@@ -53,6 +54,8 @@ flowchart LR
   API -- "REST + X-Api-Key<br/>completed orders, feedback tickets" --> CAPI
   CAPI -. "webhooks, HMAC signed<br/>customer.updated · ticket.updated" .-> API
   API -- "HTTPS + api-key<br/>receipts, order ready, reservations" --> BREVO
+  FE -- "Google button<br/>ID token" --> GOOGLE
+  API -- "HTTPS<br/>check the ID token (tokeninfo)" --> GOOGLE
   A --> EADM
   A --> CADM
   EAPI --- EDB
@@ -166,6 +169,16 @@ Revenue includes both Kantina app orders and walk-in counter sales recorded in t
 Order received, order ready and table reserved emails are sent through Brevo's transactional email REST API.
 Every email is stored in the `notifications` table. Without an API key, the email is only logged.
 
+### 2.7 Sign in with Google (browser → Google → Kantina → Google)
+
+1. The sign-in page asks `GET /auth/google` whether Google sign-in is on, and gets the public **OAuth Client ID**.
+2. Google's button (Google Identity Services script) lets the student pick their Google account and gives the page an **ID token** (a JWT signed by Google).
+3. The page sends it to `POST /auth/google`. Kantina checks it with Google's **tokeninfo** API: real, made for our Client ID (`aud`), from Google (`iss`), not expired, email verified, and (optionally) from the school domain (`hd`).
+4. The verified email is matched to a student. A first-time student is asked for their student ID once, and the account is created.
+5. Kantina answers with its own JWT, exactly like a password sign-in.
+
+Without a Client ID in the config, the Google button is simply hidden.
+
 ---
 
 ## 3. Middleware and cross-cutting concerns
@@ -202,6 +215,7 @@ Every email is stored in the `notifications` table. Without an API key, the emai
 | Authentication | **JWT** (HS256), bcrypt passwords | Stateless API sessions for the student app and console |
 | Integration security | API keys, **HMAC-SHA256** webhook signatures | Systems trust only each other |
 | Email (third-party cloud API) | **Brevo transactional email API** | Order and reservation emails over HTTPS; free tier |
+| Sign-in (third-party cloud API) | **Google Identity Services** ("Sign in with Google") + Google's tokeninfo API | Students sign in with their Google account; no extra password to remember; free |
 | Payments | Simulated GCash step (PayMongo test mode as a stretch goal) | Shows the payment flow without real money |
 | API documentation | **OpenAPI 3** + Swagger UI (`kantina/api/docs/`) | Interactive docs to try every endpoint |
 | Hosting | **School server** PHP subdomains + MySQL; Apache `.htaccess` | One subdomain per system |

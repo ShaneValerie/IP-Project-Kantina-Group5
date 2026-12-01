@@ -23,6 +23,8 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/health` | Health check (API + database) | No |
 | POST | `/auth/login` | Student sign-in with student ID or email; returns a JWT | No |
 | POST | `/auth/register` | Create a student account | No |
+| GET | `/auth/google` | Is "Sign in with Google" on? (public Client ID) | No |
+| POST | `/auth/google` | Sign in (or sign up) with a Google ID token | No |
 | POST | `/auth/staff/login` | Stall staff / admin sign-in | No |
 | GET | `/auth/me` | The signed-in user | Yes |
 | GET | `/stalls` | Stalls with open/closed status (filter `?category=`) | No |
@@ -214,6 +216,25 @@ Used by the **Create account** page (`signup.html`). The answer is the same as a
 - Student ID or email already used → `409 account_exists`, with `fields` saying which one:
   `{ "student_id": "This student ID already has an account. Sign in instead." }`
 - Anything else wrong → `422 validation_error` with `fields`.
+
+### `GET /auth/google`
+`{ "enabled": true, "client_id": "1234-abc.apps.googleusercontent.com", "allowed_domain": "usc.edu.ph" }`
+`enabled: false` (no Client ID in the config) → the pages hide the Google button.
+
+### `POST /auth/google`
+Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Google (`https://oauth2.googleapis.com/tokeninfo`): it must be made for our Client ID, by Google, not expired, with a verified email, and from `allowed_domain` when one is set.
+- The email belongs to a student → `200 { "token": "…", "user": {…}, "created": false }` (same as `/auth/login`)
+- No account yet → `200 { "needs_student_id": true, "profile": { "name": "Maria Santos", "email": "maria@usc.edu.ph" } }`
+- Send again with `{ "credential": "…", "student_id": "24-10001", "program": "BS IT" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
+
+| Error | When |
+|---|---|
+| `401 invalid_google_token` | Fake, changed or expired token, or made for another app |
+| `403 email_not_verified` / `403 wrong_domain` | Google email not verified / not a school account |
+| `409 account_exists` | Student ID taken (with `fields.student_id`), or the email belongs to a store account |
+| `422 validation_error` | Missing credential, bad student ID format |
+| `502 google_unavailable` | Google didn't answer |
+| `503 google_not_configured` | No Client ID on this server |
 
 ---
 

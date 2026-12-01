@@ -363,6 +363,45 @@ paths:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /auth/google:
+    get:
+      tags: [Auth]
+      summary: Is "Sign in with Google" turned on? (public OAuth Client ID)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  client_id: { type: string, nullable: true, example: 1234-abc.apps.googleusercontent.com }
+                  allowed_domain: { type: string, nullable: true, example: usc.edu.ph }
+    post:
+      tags: [Auth]
+      summary: Sign in or sign up with a Google ID token (checked with Google's tokeninfo API)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential: { type: string, description: The ID token from Google's button }
+                student_id: { type: string, example: 24-10001, description: 'Only on the second step, for a new student' }
+                program: { type: string, example: BS IT }
+      responses:
+        '200': { description: 'Signed in (token + user), or { needs_student_id: true, profile } for a new student' }
+        '201': { description: Account created and signed in, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '401': { description: invalid_google_token }
+        '403': { description: 'email_not_verified, wrong_domain' }
+        '409': { description: account_exists }
+        '502': { description: google_unavailable }
+        '503': { description: google_not_configured }
   /auth/me:
     get:
       tags: [Auth]

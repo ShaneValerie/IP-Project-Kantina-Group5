@@ -388,6 +388,31 @@ Never commit the key: `config.local.php` is ignored by Git.
 
 ---
 
+## Part F2 — Sign in with Google
+
+Needs a free **OAuth Client ID** from Google (about 10 minutes, once). Without it the Google button is hidden and everything else still works.
+
+1. Go to https://console.cloud.google.com and sign in with any Google account. Create a project (e.g. *Kantina*).
+2. **APIs & Services → OAuth consent screen** (or **Google Auth Platform → Branding**): app name *Kantina*, your email as support and developer contact. Audience **External**. While the app is in *Testing*, add the Google accounts that may sign in under **Test users**.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
+   Under **Authorized JavaScript origins** add every address the sign-in page is opened from, e.g. `http://localhost`, `http://localhost:8000` (dev.sh), and the live `https://kantina-g5.dcism.org`. No redirect URIs are needed.
+4. Copy the **Client ID** (ends with `.apps.googleusercontent.com`). It isn't secret, but keep it in `kantina/config.local.php`:
+   ```php
+   <?php
+   return [
+       'google' => ['client_id' => 'paste-it-here.apps.googleusercontent.com', 'allowed_domain' => ''],
+   ];
+   ```
+   `'allowed_domain' => 'usc.edu.ph'` accepts only school Google accounts.
+5. Open the sign-in page. **Expect:** *Continue with Google* under the form.
+   - Pick a Google account whose email matches a student → signed in.
+   - A new Google account → "Almost done" → enter a student ID → signed in, and the account shows on the Profile page.
+   - With `allowed_domain` set, a personal Gmail → "Use your @usc.edu.ph Google account."
+
+`config.local.php` is ignored by Git, so each person adds the Client ID on their own laptop and on the server.
+
+---
+
 ## Part G — Reset the demo data
 
 ```bash
