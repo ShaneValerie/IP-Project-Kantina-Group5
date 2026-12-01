@@ -1263,7 +1263,7 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
   .page-home .stall-info{ flex-direction:column; align-items:flex-start; gap:8px; }
 }
 
-/* ── Help and feedback (feedback.html) + loyalty card (profile.html) · Kantina CRM ── */
+/* ── Help and feedback (feedback.html) · Kantina CRM ── */
 .page-feedback .fb-chips{ flex-wrap:wrap; overflow:visible; margin-top:0; }
 .page-feedback .fb-chips .chip{ cursor:pointer; }
 .page-feedback .fb-optional{ font-weight:500; color:var(--ink-faint); }
@@ -1291,21 +1291,6 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 .page-feedback .fb-reply strong{ font-size:12.5px; color:var(--green); }
 .page-feedback .fb-reply p{ margin:4px 0 0; font-size:14px; line-height:1.5; white-space:pre-wrap; }
 
-.loyalty-card{
-  display:flex; align-items:center; gap:14px; margin:0 0 22px; padding:16px 18px;
-  border-radius:var(--radius-lg); background:var(--green); color:var(--white);
-}
-.loyalty-card[hidden]{ display:none; }
-.loyalty-card .loyalty-tier{
-  flex-shrink:0; padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:700;
-  background:rgba(255,255,255,.18); color:var(--white);
-}
-.loyalty-card .loyalty-tier.tier-gold{ background:var(--yellow); color:var(--ink); }
-.loyalty-card .loyalty-main{ flex:1; min-width:0; }
-.loyalty-card .loyalty-points{ font-size:22px; font-weight:700; line-height:1.1; }
-.loyalty-card .loyalty-next{ margin-top:4px; font-size:12.5px; opacity:.85; }
-.loyalty-card .loyalty-bar{ height:6px; margin-top:8px; border-radius:99px; background:rgba(255,255,255,.22); overflow:hidden; }
-.loyalty-card .loyalty-bar span{ display:block; height:100%; background:var(--yellow); }
 .order-sidebar .tray-stall{ font-size:12px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.04em; margin:10px 0 4px; }
 .order-sidebar .tray-stall:first-of-type{ margin-top:0; }
 .page-item .item-stock{ margin:6px 0 0; font-size:13px; font-weight:600; color:#B54708; }

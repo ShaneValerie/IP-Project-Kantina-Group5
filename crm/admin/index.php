@@ -13,7 +13,7 @@ layout_start('Dashboard', 'index');
 <div class="page-head">
   <div>
     <h1>Dashboard</h1>
-    <div class="muted">Customer records, loyalty and feedback for the Kantina canteen.</div>
+    <div class="muted">Customer records, order history and feedback for the Kantina canteen.</div>
   </div>
   <div>
     Kantina connection:
@@ -28,13 +28,13 @@ layout_start('Dashboard', 'index');
 
 <div class="grid grid-4">
   <div class="card stat"><div class="label">Customers</div><div class="value"><?= $sum['customers'] ?></div>
-    <div class="small muted"><?= $sum['tiers']['Gold'] ?> Gold · <?= $sum['tiers']['Silver'] ?> Silver · <?= $sum['tiers']['Bronze'] ?> Bronze</div></div>
+    <div class="small muted">Kantina students</div></div>
   <div class="card stat"><div class="label">Open tickets</div><div class="value"><?= $sum['tickets']['open'] ?></div>
     <div class="small muted"><?= $sum['tickets']['in_progress'] ?> in progress · <?= $sum['tickets']['resolved'] ?> resolved</div></div>
   <div class="card stat"><div class="label">Average rating</div><div class="value"><?= $sum['average_rating'] === null ? '—' : h($sum['average_rating']) . ' / 5' ?></div>
     <div class="small muted">from <?= $sum['rated_tickets'] ?> rated ticket(s)</div></div>
-  <div class="card stat"><div class="label">Points held</div><div class="value"><?= number_format($sum['points_outstanding']) ?></div>
-    <div class="small muted"><?= number_format($sum['points_earned_from_orders']) ?> earned from <?= $sum['orders'] ?> order(s)</div></div>
+  <div class="card stat"><div class="label">Completed orders</div><div class="value"><?= number_format($sum['orders']) ?></div>
+    <div class="small muted"><?= peso($sum['revenue']) ?> spent</div></div>
 </div>
 
 <div class="grid grid-2">
@@ -55,15 +55,15 @@ layout_start('Dashboard', 'index');
     <?php endif; ?>
   </div>
   <div class="card">
-    <h2>Top customers by points</h2>
+    <h2>Top customers by spending</h2>
     <?php if (!$top): ?><p class="muted">No customers yet. They appear when Kantina sends their first order or feedback.</p><?php else: ?>
     <table>
-      <tr><th>Customer</th><th>Tier</th><th class="num">Points</th></tr>
+      <tr><th>Customer</th><th class="num">Orders</th><th class="num">Total spent</th></tr>
       <?php foreach ($top as $c): ?>
         <tr class="clickable" onclick="location.href='customers.php?id=<?= (int) $c['id'] ?>'">
           <td><a href="customers.php?id=<?= (int) $c['id'] ?>"><?= h($c['name']) ?></a><div class="small muted"><?= h($c['student_id']) ?></div></td>
-          <td><?= tier_badge($c['tier']) ?></td>
-          <td class="num"><?= number_format((int) $c['points']) ?></td>
+          <td class="num"><?= (int) $c['orders_count'] ?></td>
+          <td class="num"><?= peso($c['total_spent']) ?></td>
         </tr>
       <?php endforeach; ?>
     </table>
@@ -72,10 +72,8 @@ layout_start('Dashboard', 'index');
 </div>
 
 <div class="card">
-  <h2>Loyalty rules</h2>
-  <p class="muted" style="margin:0;">1 point for every ₱<?= Customers::PESOS_PER_POINT ?> of a completed order (rounded down).
-  Tiers: <strong>Bronze</strong> below 100 points, <strong>Silver</strong> 100–299, <strong>Gold</strong> 300 and up.
-  API: <code><?= h(Config::url('crm')) ?>/api/v1</code> · Webhooks to <code><?= h(Events::url()) ?></code></p>
+  <h2>Integration</h2>
+  <p class="muted" style="margin:0;">API: <code><?= h(Config::url('crm')) ?>/api/v1</code> · Webhooks to <code><?= h(Events::url()) ?></code></p>
 </div>
 <?php
 layout_end();

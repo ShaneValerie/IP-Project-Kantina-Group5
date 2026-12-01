@@ -143,10 +143,7 @@ final class Outbox
             if ($row['event'] === 'erp.sales_order.create') {
                 Db::exec("UPDATE orders SET erp_status = 'synced', erp_so_no = ? WHERE ref = ?", [$body['sales_order']['so_no'] ?? null, $ref]);
             }
-            // The CRM answers with the new points/tier or the ticket number: keep a copy.
-            if ($row['event'] === 'crm.order.completed' && !empty($body['customer'])) {
-                Crm::applyLoyalty($body['customer']);
-            }
+            // The CRM answers with the ticket number: keep a copy.
             if ($row['event'] === 'crm.ticket.create' && !empty($body['ticket'])) {
                 Crm::applyTicket($body['ticket'], false);
             }

@@ -44,8 +44,6 @@ CREATE TABLE users (
   grad_year     SMALLINT     NULL,
   stall_id      VARCHAR(40)  NULL,             -- staff only: the stall they work for
   notify_ready  TINYINT(1)   NOT NULL DEFAULT 1,
-  loyalty_points INT         NOT NULL DEFAULT 0,  -- students: copy of the CRM's points (the CRM owns them)
-  loyalty_tier  VARCHAR(20)  NULL,               -- Bronze / Silver / Gold, from the CRM
   password_hash VARCHAR(255) NOT NULL,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -314,11 +312,6 @@ INSERT INTO users (id, role, student_id, account, email, name, program, grad_yea
 (8, 'admin',   NULL,      'admin',    NULL,                       'Canteen Admin',        NULL,    NULL, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe');
 
 INSERT INTO favourites (user_id, stall_id) VALUES (1, 'lolas-silog'), (1, 'kape-kanto');
-
--- Loyalty copied from Kantina CRM's demo data (database/kantina_crm.sql).
-UPDATE users SET loyalty_points = 121, loyalty_tier = 'Silver' WHERE id = 1;
-UPDATE users SET loyalty_points = 20,  loyalty_tier = 'Bronze' WHERE id = 2;
-UPDATE users SET loyalty_points = 320, loyalty_tier = 'Gold'   WHERE id = 3;
 
 -- Menu content. Prices and stock match the ERP seed, so the app works
 -- right after import; ERP webhooks and the ERP sync keep them current.

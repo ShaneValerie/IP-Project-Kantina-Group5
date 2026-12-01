@@ -89,12 +89,6 @@ function flash_notified(string $saved, ?bool $notified): void
     }
 }
 
-function tier_badge(string $tier): string
-{
-    $class = ['Gold' => 'warn', 'Silver' => 'gray', 'Bronze' => 'bronze'][$tier] ?? 'gray';
-    return '<span class="badge ' . $class . '">' . h($tier) . '</span>';
-}
-
 function status_badge(string $status): string
 {
     $class = ['open' => 'bad', 'in_progress' => 'warn', 'resolved' => 'ok'][$status] ?? 'gray';

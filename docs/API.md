@@ -46,7 +46,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | POST | `/reservations/{ref}/check-in` | Check in at the table | Student |
 | DELETE | `/reservations/{ref}` | Cancel a reservation | Student |
 | GET | `/qr` | A real QR code for a reference (from the QR code API) | Yes |
-| GET | `/me` | Profile, stats, favourite stalls and loyalty points | Student |
+| GET | `/me` | Profile, stats and favourite stalls | Student |
 | PATCH | `/me` | Update name, email, course, graduation year or pickup alerts | Student |
 | POST / DELETE | `/me/favourites/{stallId}` | Add / remove a favourite stall | Student |
 | POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
@@ -62,7 +62,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/seller/stall` | The stall's settings: hours, prep time, description, "Closed today" | Staff |
 | PATCH | `/seller/stall` | Change those settings (name and photo stay with the canteen) | Staff |
 | POST | `/integrations/erp/webhook` | Receives ERP events (HMAC-signed) | Signature |
-| POST | `/integrations/crm/webhook` | Receives CRM events: `customer.updated`, `ticket.updated` (HMAC-signed) | Signature |
+| POST | `/integrations/crm/webhook` | Receives CRM events: `ticket.updated` (HMAC-signed) | Signature |
 | POST | `/integrations/erp/sync` | Re-read every price and stock level from the ERP | Staff |
 | POST | `/integrations/outbox/retry` | Retry ERP and CRM messages that are waiting | Staff |
 | GET | `/integrations/status` | ERP and CRM health, outbox, webhook and email logs | Staff |
@@ -94,17 +94,15 @@ Webhooks sent to Kantina: `product.updated`, `stock.low`, `stock.depleted`.
 |---|---|---|
 | GET | `/health` | Health check (no key needed) |
 | GET | `/whoami` | Checks the API key and returns the calling client |
-| POST | `/orders` | A Kantina order was completed: add it to the customer's history and give loyalty points (idempotent by `order_ref`) |
+| POST | `/orders` | A Kantina order was completed: add it to the customer's history (idempotent by `order_ref`) |
 | POST | `/tickets` | Create a feedback ticket from a student's feedback (idempotent by `external_ref`) |
-| GET | `/customers` | Customers, highest points first (`?q=` searches name, student ID and email) |
+| GET | `/customers` | Customers, highest total spent first (`?q=` searches name, student ID and email) |
 | GET | `/customers/{kantina_user_id}` | One customer with their timeline and tickets |
 | GET | `/tickets` | Tickets, open first (`?status=open\|in_progress\|resolved`) |
 | GET | `/tickets/{ticket_no or external_ref}` | One ticket |
-| GET | `/reports/summary` | Customers per tier, points, orders, tickets per status, average rating |
+| GET | `/reports/summary` | Customers, orders, tickets per status, average rating |
 
 Every route except `/health` needs the `X-Api-Key` header (`401 invalid_api_key` without it).
-
-**Loyalty rule:** 1 point per ₱10 of a completed order, rounded down per order. Tier from the points: **Bronze** below 100, **Silver** 100–299, **Gold** 300 and up.
 
 #### The `customer` object
 Kantina sends it with every `POST`. The CRM creates the customer the first time and refreshes the name, student ID and email after that.
@@ -118,10 +116,10 @@ Kantina sends it with every `POST`. The CRM creates the customer the first time 
 { "customer": { … }, "order_ref": "KTN-90214", "stall_id": "lolas-silog", "stall_name": "Lola's Silog",
   "amount": 90, "completed_at": "2026-11-28T12:05:00+08:00" }
 // 200
-{ "customer": { "kantina_user_id": 1, "points": 129, "tier": "Silver", "orders_count": 14, "total_spent": 1290 },
-  "points_earned": 9, "duplicate": false }
+{ "customer": { "kantina_user_id": 1, "orders_count": 14, "total_spent": 1290 },
+  "duplicate": false }
 ```
-Sending the same `order_ref` again returns `200` with the same customer, the points that order earned the first time and `"duplicate": true`. No points are added. This holds even when two copies arrive at the same moment, because the CRM database has a unique key on the order.
+Sending the same `order_ref` again returns `200` with the same customer and `"duplicate": true`. The order is not counted again. This holds even when two copies arrive at the same moment, because the CRM database has a unique key on the order.
 Errors: `422 validation_error` (e.g. missing `order_ref`, negative `amount`).
 
 #### `POST /tickets`
@@ -140,18 +138,16 @@ Errors: `422 validation_error` (e.g. missing `order_ref`, negative `amount`).
 #### `GET /customers/{kantina_user_id}`
 ```json
 { "customer": { "kantina_user_id": 1, "student_id": "21-0942", "name": "Ana Reyes", "email": "…", "orders_count": 2,
-                "total_spent": 210, "points": 121, "tier": "Silver", "first_order_at": "…", "last_order_at": "…", "created_at": "…" },
-  "interactions": [ { "type": "order_completed", "ref": "KTN-90180", "amount": 150, "points": 15, "note": "Lola's Silog", "created_at": "…" },
-                    { "type": "points_adjusted", "ref": "ADJ-…", "amount": null, "points": 100, "note": "Campus food fair bonus (by admin)", "created_at": "…" },
-                    { "type": "ticket", "ref": "TCK-0001", "amount": null, "points": 0, "note": "Order issue · KTN-90180", "created_at": "…" } ],
+                "total_spent": 210, "first_order_at": "…", "last_order_at": "…", "created_at": "…" },
+  "interactions": [ { "type": "order_completed", "ref": "KTN-90180", "amount": 150, "note": "Lola's Silog", "created_at": "…" },
+                    { "type": "ticket", "ref": "TCK-0001", "amount": null, "note": "Order issue · KTN-90180", "created_at": "…" } ],
   "tickets": [ { …Ticket without "customer"… } ] }
 ```
 `404 customer_not_found` if Kantina never sent an order or feedback for that user.
 
 #### `GET /reports/summary`
 ```json
-{ "customers": 3, "tiers": { "Bronze": 1, "Silver": 1, "Gold": 1 }, "points_outstanding": 461,
-  "points_earned_from_orders": 21, "orders": 2, "revenue": 210,
+{ "customers": 3, "orders": 2, "revenue": 210,
   "tickets": { "open": 1, "in_progress": 1, "resolved": 1 }, "average_rating": 3.5, "rated_tickets": 2 }
 ```
 
@@ -160,17 +156,15 @@ Errors: `422 validation_error` (e.g. missing `order_ref`, negative `amount`).
 
 | Event | When | `data` |
 |---|---|---|
-| `customer.updated` | An admin adds or removes points | `{ "customer": { "kantina_user_id": 1, "points": 150, "tier": "Silver" } }` → Kantina saves it on the user (`GET /me` → `loyalty`) |
 | `ticket.updated` | An admin replies to a ticket or changes its status | `{ "ticket": { "external_ref": "FB-12", "ticket_no": "TCK-0007", "status": "resolved", "reply": "Sorry about that! …" } }` → Kantina updates feedback `FB-12` and emails the reply |
 
 **What Kantina sends to the CRM** (through the outbox, retried with backoff if the CRM is offline):
 
 | Outbox event | When | CRM call |
 |---|---|---|
-| `crm.order.completed` (ref `CRM-KTN-…`) | the stall presses **Complete** | `POST /orders` with the order's subtotal as `amount`; the answer's points/tier are saved on the user |
+| `crm.order.completed` (ref `CRM-KTN-…`) | the stall presses **Complete** | `POST /orders` with the order's subtotal as `amount` |
 | `crm.ticket.create` (ref `CRM-FB-…`) | a student sends feedback | `POST /tickets` with `external_ref` = `FB-<feedback id>`; the answer's `ticket_no` is saved on the feedback |
 
-Points earned from orders are **not** sent as webhooks: Kantina already gets the new points and tier in the `POST /orders` response.
 Every webhook is saved first (`crm_webhook_deliveries`), so one that Kantina didn't accept can be resent from **CRM admin → Webhooks to Kantina**.
 
 ---
@@ -408,10 +402,8 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
 ```json
 { "user": { …User… },
   "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 },
-  "favourites": [ { "id": "lolas-silog", "name": "Lola's Silog", "photo_url": "…" } ],
-  "loyalty": { "points": 121, "tier": "Silver" } }
+  "favourites": [ { "id": "lolas-silog", "name": "Lola's Silog", "photo_url": "…" } ] }
 ```
-`loyalty` is Kantina's copy of the student's points in Kantina CRM. It is updated when the CRM answers a completed order, and by the CRM's `customer.updated` webhook when an admin changes the points.
 ### `PATCH /me`
 Send any of `{ "name": "…", "email": "…", "notify_ready": false, "program": "BS Information Technology", "grad_year": 2027 }` → `{ "user": … }`.
 `program` (course, max 60) and `grad_year` (2020–2040) are optional; send `""` or `null` to clear them. Used by **Edit profile** on the Profile page.
@@ -472,7 +464,7 @@ Includes orders completed today (`status: "completed"`) so the board can show th
 
 ### `PATCH /seller/orders/{id}/status`
 `{ "status": "paid" }`: **Accept** (cash received; counter orders only, so `can_accept: true`).
-Then `"preparing"` (**Start**), `"ready"` (**Mark ready**, which emails the student), `"completed"` (**Complete**, which sends the order to Kantina CRM for loyalty points), or `"cancelled"`.
+Then `"preparing"` (**Start**), `"ready"` (**Mark ready**, which emails the student), `"completed"` (**Complete**, which adds the order to the student's history in Kantina CRM), or `"cancelled"`.
 Wrong order of steps → `409 invalid_transition`. Accepting an unpaid GCash order → `409 awaiting_online_payment`.
 
 ### `GET /seller/menu`

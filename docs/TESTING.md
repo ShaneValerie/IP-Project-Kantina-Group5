@@ -117,7 +117,7 @@ This starts Kantina on :8000, the ERP on :8001 and the CRM on :8002 with PHP's b
 
 ## Part B — Automated end-to-end test
 
-`tests/smoke.php` places real orders through all three systems and checks 66 things, including the failure cases. All three apps must be running.
+`tests/smoke.php` places real orders through all three systems and checks 86 things, including the failure cases. All three apps must be running.
 
 **XAMPP (Windows or Mac):**
 ```bash
@@ -130,7 +130,7 @@ php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://lo
 php tests/smoke.php
 ```
 
-**A pass ends with:** `66 passed` (no red line before it).
+**A pass ends with:** `86 passed` (no red line before it).
 
 What it checks, section by section:
 
@@ -141,7 +141,7 @@ What it checks, section by section:
 | Catalog | Stalls and menus load; the ERP only answers with the right API key |
 | Ordering → ERP sales orders | An order creates an ERP sales order, stock goes down by 1, paying marks it paid, another student can't see it |
 | Store console workflow | Another stall can't touch the order; skipping a step → 409; preparing → ready → completed |
-| CRM: loyalty points | The CRM recorded the completed order and the student's points went up |
+| CRM: history | The CRM recorded the completed order |
 | Cancelling | Cancelling puts the stock back in the ERP |
 | Stock checks | An ERP stock change reaches Kantina by webhook; ordering more than the stock → 409 sold out |
 | Payments after cancellations | Paying after a partial cancel charges only what's left; cancelling a paid order flags a refund |
@@ -190,7 +190,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 15 | Open **Orders**: check **Active** and **History** | Your orders are in the right tab |
 | 16 | Reservations: pick a date, time and party size, then **Pick a table** on the map | The confirmation page shows the table, date and time |
 | 17 | Do C2 step 9 (the store console sees it), then open **Your reservations** and **Cancel** it | It's marked cancelled, and the slot is free again on the store console map |
-| 18 | Open **Profile** | Your name, loyalty points and tier, and favourite stalls |
+| 18 | Open **Profile** | Your name and favourite stalls |
 | 19 | Open **Help and feedback**. Choose **Problem with an order**, pick an order, write a message, **Send feedback** | Your feedback appears in the list with a ticket number |
 | 20 | Sign out | Back to the sign-in page |
 
@@ -227,12 +227,11 @@ Go through each table in order. If a result doesn't match, note the step number,
 
 | # | Do this | Expect |
 |---|---|---|
-| 1 | Open the CRM admin and sign in | Dashboard: latest tickets, top customers by points, loyalty rules |
-| 2 | Open **Customers** → **Ana Reyes** | Her timeline shows the order completed in C2 step 4, and her points went up (1 point per ₱10) |
-| 3 | **Adjust points** (e.g. +20) → **Save and notify Kantina** | Refresh the student's **Profile**: the new points (and tier, if it changed) show |
-| 4 | Open **Feedback tickets** → the ticket from C1 step 19 | The student's message, rating and order |
-| 5 | Write a reply, set the status to resolved, **Save and notify Kantina** | In the student app, **Help and feedback** shows your reply and "resolved" |
-| 6 | Open **Webhooks to Kantina** | `customer.updated` and `ticket.updated` are listed as delivered |
+| 1 | Open the CRM admin and sign in | Dashboard: latest tickets, top customers by spending |
+| 2 | Open **Customers** → **Ana Reyes** | Her timeline shows the order completed in C2 step 4 |
+| 3 | Open **Feedback tickets** → the ticket from C1 step 19 | The student's message, rating and order |
+| 4 | Write a reply, set the status to resolved, **Save and notify Kantina** | In the student app, **Help and feedback** shows your reply and "resolved" |
+| 5 | Open **Webhooks to Kantina** | `ticket.updated` is listed as delivered |
 
 ### C5. Integrations status page (signed in as a staff account)
 
@@ -277,9 +276,9 @@ These show that the systems keep working when something goes wrong. They're also
 
 Without pressing Retry now, Kantina retries by itself after 30 s, 2 min, 10 min, then every 30 min, whenever staff use the console.
 
-### D2. CRM offline: points arrive later
+### D2. CRM offline: orders arrive later
 
-Same as D1, but with the CRM: `'urls' => ['crm' => 'http://localhost:9']` (XAMPP) or `pkill -f "php -S localhost:8002"` (dev.sh; restart with `-t crm` on port 8002). Complete an order in the store console. The `crm.order.completed` message waits as *failed*; after the CRM is back and you press **Retry now**, the student's points go up.
+Same as D1, but with the CRM: `'urls' => ['crm' => 'http://localhost:9']` (XAMPP) or `pkill -f "php -S localhost:8002"` (dev.sh; restart with `-t crm` on port 8002). Complete an order in the store console. The `crm.order.completed` message waits as *failed*; after the CRM is back and you press **Retry now**, the order shows on the student's CRM timeline.
 
 ### D3. Sold out
 

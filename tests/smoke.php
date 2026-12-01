@@ -11,7 +11,7 @@
  * API keys and webhook secrets are read from erp/config.local.php and
  * crm/config.local.php when present (otherwise the development defaults).
  * It creates a few test orders, one reservation and one feedback message; the orders end
- * up completed or cancelled (the completed one earns CRM loyalty points),
+ * up completed or cancelled (the completed one joins the student's CRM history),
  * and the stock it changes in the ERP is put back.
  */
 if (PHP_SAPI !== 'cli') {
@@ -181,8 +181,6 @@ check('ERP sales order is paid', ($so['sales_order']['status'] ?? '') === 'paid'
 check("another student can't read the order (404)", $s === 404, "HTTP $s");
 
 [$s, $me] = http('GET', "$K/me", null, bearer($student));
-$pointsBefore = (int) ($me['loyalty']['points'] ?? -1);
-$expectedPoints = (int) floor((float) ($checkout['orders'][0]['subtotal'] ?? 0) / 10);
 
 section('Store console workflow');
 [$s] = http('PATCH', "$K/seller/orders/$orderId/status", ['status' => 'preparing'], bearer($staff2));
@@ -196,17 +194,13 @@ foreach (['preparing', 'ready', 'completed'] as $st) {
 [$s, $b] = http('GET', "$K/orders/$ref", null, bearer($student));
 check('student tracking shows completed', ($b['order']['status'] ?? '') === 'completed', $b['order']['status'] ?? "HTTP $s");
 
-section('CRM: loyalty points for completed orders');
+section('CRM: history of completed orders');
 [$s, $b] = http('GET', "$C/customers/" . ($me['user']['id'] ?? 0), null, ['X-Api-Key' => $CRM_KEY]);
 $inCrm = false;
 foreach ($b['interactions'] ?? [] as $i) {
     $inCrm = $inCrm || ($i['type'] === 'order_completed' && $i['ref'] === $ref);
 }
 check('the CRM recorded the completed order', $s === 200 && $inCrm, "HTTP $s");
-[$s, $b] = http('GET', "$K/me", null, bearer($student));
-check("the student's points went up by $expectedPoints", ($b['loyalty']['points'] ?? null) === $pointsBefore + $expectedPoints,
-    json_encode($b['loyalty'] ?? null) . " vs $pointsBefore + $expectedPoints");
-
 section('Cancelling returns stock to the ERP');
 [$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 2]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
 $ref2 = $b['checkout']['orders'][0]['ref'] ?? null;
@@ -369,17 +363,7 @@ check('signed CRM ticket.updated webhook accepted', $s === 200, "HTTP $s");
 [$s, $b] = http('GET', "$K/feedback", null, bearer($student));
 $mine = array_values(array_filter($b['feedback'] ?? [], fn($f) => $f['id'] === ($fb['id'] ?? null)))[0] ?? [];
 check('the student sees the reply and "resolved"', ($mine['reply'] ?? '') === $reply && ($mine['status'] ?? '') === 'resolved', json_encode([$mine['status'] ?? null, $mine['reply'] ?? null]));
-[$s, $me] = http('GET', "$K/me", null, bearer($student));
-$points = (int) ($me['loyalty']['points'] ?? 0);
-[$body, $headers] = signed($CRM_SECRET, ['id' => 'evt_smoke_' . bin2hex(random_bytes(6)), 'event' => 'customer.updated', 'source' => 'crm', 'created_at' => date('c'),
-    'data' => ['customer' => ['kantina_user_id' => $me['user']['id'] ?? 0, 'points' => $points + 5, 'tier' => $me['loyalty']['tier'] ?? 'Bronze']]]);
-[$s] = http('POST', "$K/integrations/crm/webhook", $body, $headers);
-[$s2, $b] = http('GET', "$K/me", null, bearer($student));
-check('a customer.updated webhook changes the profile points', $s === 200 && ($b['loyalty']['points'] ?? null) === $points + 5, "HTTP $s " . json_encode($b['loyalty'] ?? null));
-[$body, $headers] = signed($CRM_SECRET, ['id' => 'evt_smoke_' . bin2hex(random_bytes(6)), 'event' => 'customer.updated', 'source' => 'crm', 'created_at' => date('c'),
-    'data' => ['customer' => ['kantina_user_id' => $me['user']['id'] ?? 0, 'points' => $points, 'tier' => $me['loyalty']['tier'] ?? 'Bronze']]]);
-http('POST', "$K/integrations/crm/webhook", $body, $headers);   // put the points back
-[$s] = http('POST', "$K/integrations/crm/webhook", '{"id":"evt_fake","event":"customer.updated","data":{}}', ['X-Kantina-Signature' => 't=' . time() . ',v1=' . str_repeat('0', 64)]);
+[$s] = http('POST', "$K/integrations/crm/webhook", '{"id":"evt_fake","event":"ticket.updated","data":{}}', ['X-Kantina-Signature' => 't=' . time() . ',v1=' . str_repeat('0', 64)]);
 check('CRM webhook with a forged signature is rejected (401)', $s === 401, "HTTP $s");
 
 // ------------------------------------------------------------------ QR codes (external QR API)

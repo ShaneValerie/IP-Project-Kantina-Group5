@@ -21,7 +21,7 @@ function layout_start(string $title, string $active): void
 <body>
 <div class="shell">
   <nav class="side" aria-label="CRM">
-    <div class="brand">Kantina CRM<small>Customers &amp; loyalty</small></div>
+    <div class="brand">Kantina CRM<small>Customers &amp; feedback</small></div>
     <?php foreach ($nav as $key => [$href, $label]): ?>
       <a href="<?= $href ?>"<?= $key === $active ? ' class="active" aria-current="page"' : '' ?>><?= h($label) ?></a>
     <?php endforeach; ?>
