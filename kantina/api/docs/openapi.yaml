@@ -260,6 +260,20 @@ components:
         sold_out: { type: boolean }
         published: { type: boolean }
         photo_url: { type: string, nullable: true }
+    StallSettings:
+      type: object
+      properties:
+        id: { type: string, example: lolas-silog }
+        name: { type: string, example: Lola's Silog }
+        description: { type: string, nullable: true }
+        opens_at: { type: string, example: "07:00" }
+        closes_at: { type: string, example: "18:00" }
+        prep_minutes: { type: integer, example: 10 }
+        temporarily_closed: { type: boolean }
+        closed_note: { type: string, nullable: true, example: Back tomorrow }
+        is_open: { type: boolean, description: Open for students right now }
+        status_text: { type: string, example: Open, description: 'What students see: Open, Closed today, Closed until 7 AM…' }
+        updated_at: { type: string, format: date-time }
     Feedback:
       type: object
       properties:
@@ -727,6 +741,32 @@ paths:
       responses:
         '200': { description: OK }
         '502': { description: ERP not responding }
+  /seller/stall:
+    get:
+      tags: [Store console]
+      summary: My stall's settings (hours, prep time, description, closed today)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stall: { $ref: '#/components/schemas/StallSettings' } } } } } }
+        '403': { description: Not a staff account }
+    patch:
+      tags: [Store console]
+      summary: Change my stall's settings (name and photo stay with the canteen)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description: { type: string, maxLength: 2000, nullable: true }
+                opens_at: { type: string, example: "07:00", description: 'HH:MM, before closes_at' }
+                closes_at: { type: string, example: "18:00", description: 'HH:MM, after opens_at' }
+                prep_minutes: { type: integer, minimum: 1, maximum: 120 }
+                temporarily_closed: { type: boolean }
+                closed_note: { type: string, maxLength: 80, nullable: true, example: Back tomorrow }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stall: { $ref: '#/components/schemas/StallSettings' } } } } } }
+        '422': { description: 'Invalid input, e.g. closing before opening', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /integrations/erp/webhook:
     post:

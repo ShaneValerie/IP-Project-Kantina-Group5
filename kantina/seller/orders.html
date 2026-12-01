@@ -46,14 +46,12 @@
         </ul>
       </nav>
       <div class="sidebar-footer">
-        <button class="nav-item" data-panel="settings">Settings</button>
+        <a class="nav-item" href="settings.html">Settings</a>
       </div>
     </aside>
 
     <main class="board" id="board" aria-live="polite">
           </main>
-
-    <div class="panel-placeholder" id="panel-placeholder" hidden></div>
 
   </div>
 
@@ -241,33 +239,6 @@
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     handleAction(btn);
-  });
-
-  const navList = document.getElementById("nav-list");
-  const sidebarFooter = document.querySelector(".sidebar-footer");
-  const placeholder = document.getElementById("panel-placeholder");
-
-  function setActivePanel(panel, label) {
-    document.querySelectorAll(".nav-item").forEach(btn => {
-      btn.classList.toggle("is-active", btn.dataset.panel === panel);
-    });
-
-    if (panel === "orders") {
-      board.hidden = false;
-      placeholder.hidden = true;
-    } else {
-      board.hidden = true;
-      placeholder.hidden = false;
-      placeholder.textContent = `${label} is on its way — nothing to see here yet.`;
-    }
-  }
-
-  [navList, sidebarFooter].forEach(container => {
-    container.addEventListener("click", (e) => {
-      const btn = e.target.closest(".nav-item[data-panel]");
-      if (!btn) return;
-      setActivePanel(btn.dataset.panel, btn.textContent.trim());
-    });
   });
 
   const userMenu = document.getElementById("user-menu");

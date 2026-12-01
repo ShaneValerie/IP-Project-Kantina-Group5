@@ -8,6 +8,7 @@
  *                  name / description / section → saved in Kantina
  *   Tables         floor map, block slots for cleaning or events
  *   Analytics      revenue, orders and top items from the ERP sales ledger
+ *   Settings       opening hours, prep time, description, "Closed today"
  */
 final class Seller
 {
@@ -30,6 +31,8 @@ final class Seller
         $r->post('/seller/tables/{code}/block', [self::class, 'block'], $staff);
         $r->delete('/seller/tables/{code}/block', [self::class, 'unblock'], $staff);
         $r->get('/seller/analytics', [self::class, 'analytics'], $staff);
+        $r->get('/seller/stall', [self::class, 'stall'], $staff);
+        $r->patch('/seller/stall', [self::class, 'updateStall'], $staff);
     }
 
     private static function stallInfo(string $stallId): array
@@ -244,6 +247,90 @@ final class Seller
         }
         Catalog::saveContent($row['sku'], $d);
         return ['item' => self::formatMenuItem(self::ownItem($stall, $row['sku']))];
+    }
+
+    // ===================================================================== settings
+    /** The stall's settings, plus what students see right now (from Catalog::formatStall). */
+    public static function formatStallSettings(array $s): array
+    {
+        $public = Catalog::formatStall($s);
+        return [
+            'id' => $s['id'],
+            'name' => $s['name'],
+            'description' => $s['description'],
+            'opens_at' => hm($s['opens_at']),
+            'closes_at' => hm($s['closes_at']),
+            'prep_minutes' => (int) $s['prep_minutes'],
+            'temporarily_closed' => (bool) (int) $s['temporarily_closed'],
+            'closed_note' => $s['closed_note'],
+            'is_open' => $public['is_open'],
+            'status_text' => $public['status_text'],
+            'updated_at' => iso($s['updated_at']),
+        ];
+    }
+
+    private static function ownStall(string $stallId): array
+    {
+        return Db::one('SELECT * FROM stalls WHERE id = ?', [$stallId]);
+    }
+
+    /** GET /seller/stall: no id in the URL, so staff can only ever see their own stall. */
+    public static function stall(Request $req): array
+    {
+        return ['stall' => self::formatStallSettings(self::ownStall(Auth::stallOf($req)))];
+    }
+
+    /** PATCH /seller/stall: change any of the fields below; name and photo stay with the canteen. */
+    public static function updateStall(Request $req): array
+    {
+        $stallId = Auth::stallOf($req);
+        $current = self::ownStall($stallId);
+        $body = $req->body();
+        $d = Validator::check($body, [
+            'description' => 'string|max:2000',
+            'opens_at' => 'time',
+            'closes_at' => 'time',
+            'prep_minutes' => 'int|min:1|max:120',
+            'temporarily_closed' => 'bool',
+            'closed_note' => 'string|max:80',
+        ]);
+
+        // Opening must come before closing. Check the pair as it will be saved,
+        // so changing only one of the two times is checked against the other.
+        $opens = $d['opens_at'] ?? hm($current['opens_at']);
+        $closes = $d['closes_at'] ?? hm($current['closes_at']);
+        if ($opens >= $closes) {
+            $field = array_key_exists('closes_at', $d) ? 'closes_at' : 'opens_at';
+            throw new HttpError(422, 'validation_error', 'The closing time must be after the opening time.', [
+                $field => 'Must be after the opening time (' . Support::clockAmPm($opens) . ').',
+            ]);
+        }
+
+        $set = [];
+        foreach (['description', 'opens_at', 'closes_at', 'prep_minutes', 'closed_note'] as $field) {
+            if (array_key_exists($field, $d)) {
+                $set[$field] = $d[$field];
+            }
+        }
+        if (array_key_exists('temporarily_closed', $d)) {
+            $set['temporarily_closed'] = $d['temporarily_closed'] ? 1 : 0;
+        }
+        // The Validator skips empty values, so "" or null means "clear it".
+        foreach (['description', 'closed_note'] as $field) {
+            if (array_key_exists($field, $body) && ($body[$field] === null || trim((string) $body[$field]) === '')) {
+                $set[$field] = null;
+            }
+        }
+        // Reopening clears the old note ("Back tomorrow"), unless a new one is sent too.
+        if (($d['temporarily_closed'] ?? null) === false && !isset($d['closed_note'])) {
+            $set['closed_note'] = null;
+        }
+
+        if ($set) {
+            $columns = implode(', ', array_map(fn($c) => "$c = ?", array_keys($set)));
+            Db::exec("UPDATE stalls SET $columns WHERE id = ?", array_merge(array_values($set), [$stallId]));
+        }
+        return ['stall' => self::formatStallSettings(self::ownStall($stallId))];
     }
 
     // ===================================================================== tables
