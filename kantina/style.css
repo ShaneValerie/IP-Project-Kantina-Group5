@@ -1329,3 +1329,14 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 .google-finish .field{ margin-top:14px; }
 .google-finish .signin-actions{ margin-top:18px; }
 .google-area:not([hidden]) + .signin-demo{ margin-top:18px; }
+
+/* ---------- Home: sign out (top bar on a computer, header icon on a phone) ---------- */
+.page-home .brand-actions{ display:flex; align-items:center; gap:8px; }
+.topnav-signout{
+  display:inline-flex; align-items:center; gap:6px;
+  padding:8px 14px; border-radius:999px;
+  border:1px solid var(--border); background:var(--white);
+  color:var(--ink-soft); font:inherit; font-size:14px; font-weight:600; cursor:pointer;
+}
+.topnav-signout:hover{ color:var(--green); border-color:var(--green); }
+.topnav-actions{ display:flex; align-items:center; gap:10px; }
