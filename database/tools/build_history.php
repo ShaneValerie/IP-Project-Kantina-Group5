@@ -1,12 +1,12 @@
 <?php
 /**
- * Generates ~5 weeks of past sales for the ERP seed so the analytics
- * pages have real numbers to show. Dates are written relative to the
+ * Generates ~5 weeks of past sales for the sales ledger (ERP module) so the
+ * analytics pages have real numbers to show. Dates are written relative to the
  * import day (DATE_SUB(CURDATE(), ...)), so the data never goes stale.
  *
  * Usage:  php database/tools/build_history.php
  * Rewrites the block between the GENERATED HISTORY markers in
- * database/kantina_erp.sql. Deterministic (fixed random seed).
+ * database/kantina.sql. Deterministic (fixed random seed).
  */
 
 mt_srand(2026);
@@ -103,7 +103,7 @@ $lines[] = [$id, 'LS-LONGSILOG', 'Longsilog', 2, 75];
 $sql = "-- BEGIN GENERATED HISTORY (database/tools/build_history.php)\n";
 $sql .= "-- " . count($orders) . " past sales orders, " . count($lines) . " lines. Do not edit by hand.\n";
 foreach (array_chunk($orders, 250) as $chunk) {
-    $sql .= "INSERT INTO erp_sales_orders (id, so_no, channel, external_ref, stall_code, status, total, created_at, paid_at) VALUES\n";
+    $sql .= "INSERT INTO erp_sales_orders (id, so_no, channel, external_ref, stall_id, status, total, created_at, paid_at) VALUES\n";
     $vals = [];
     foreach ($chunk as [$oid, $channel, $ref, $stall, $total, $d, $time]) {
         $so = sprintf("'SO-%06d'", $oid);
@@ -122,7 +122,7 @@ foreach (array_chunk($lines, 400) as $chunk) {
 }
 $sql .= "-- END GENERATED HISTORY\n";
 
-$file = __DIR__ . '/../kantina_erp.sql';
+$file = __DIR__ . '/../kantina.sql';
 $content = file_get_contents($file);
 $content = preg_replace(
     '/-- BEGIN GENERATED HISTORY.*?-- END GENERATED HISTORY\n?/s',
@@ -132,8 +132,8 @@ $content = preg_replace(
     $count
 );
 if ($count !== 1) {
-    fwrite(STDERR, "Markers not found in kantina_erp.sql\n");
+    fwrite(STDERR, "Markers not found in kantina.sql\n");
     exit(1);
 }
 file_put_contents($file, $content);
-echo 'Wrote ' . count($orders) . ' orders / ' . count($lines) . " lines into kantina_erp.sql\n";
+echo 'Wrote ' . count($orders) . ' orders / ' . count($lines) . " lines into kantina.sql\n";
