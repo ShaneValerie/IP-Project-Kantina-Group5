@@ -232,7 +232,7 @@ The receipt, tracking, reservation and student ID pages show a real QR code for 
 
 | Database | Main tables |
 |---|---|
-| `kantina` | `users`, `stalls`*, `menu_items`*, `announcements`*, `favourites`, `checkouts`, `orders`, `order_items`, `dining_tables`, `reservations`, `table_blocks`, `integration_outbox`, `webhook_log`, `notifications`, `request_log`, `kv_store` (* = price/stock copied from the ERP) |
+| `kantina` | `users`, `stalls`*, `menu_items`*, `announcements`*, `checkouts`, `orders`, `order_items`, `dining_tables`, `reservations`, `table_blocks`, `integration_outbox`, `webhook_log`, `notifications`, `request_log`, `kv_store` (* = price/stock copied from the ERP) |
 | `kantina_erp` | `erp_stalls`, `erp_products`, `erp_stock_movements`, `erp_sales_orders`, `erp_sales_order_lines`, `erp_webhook_deliveries`, `erp_admins` |
 | `kantina_crm` | `crm_customers`, `crm_interactions`, `crm_tickets` (#53), `crm_webhook_deliveries`, `crm_admins` |
 

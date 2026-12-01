@@ -634,7 +634,7 @@ paths:
   /me:
     get:
       tags: [Profile]
-      summary: Profile, stats and favourite stalls
+      summary: Profile and stats
       responses:
         '200': { description: OK }
     patch:
@@ -646,19 +646,6 @@ paths:
             schema: { type: object, properties: { name: { type: string }, email: { type: string }, notify_ready: { type: boolean }, program: { type: string, maxLength: 60, nullable: true, example: BS Information Technology, description: 'Course; "" or null clears it' }, grad_year: { type: integer, minimum: 2020, maximum: 2040, nullable: true, example: 2027 } } }
       responses:
         '200': { description: OK }
-  /me/favourites/{stallId}:
-    parameters: [ { name: stallId, in: path, required: true, schema: { type: string, example: noodle-bar } } ]
-    post:
-      tags: [Profile]
-      summary: Add a favourite stall
-      responses:
-        '200': { description: OK }
-    delete:
-      tags: [Profile]
-      summary: Remove a favourite stall
-      responses:
-        '200': { description: OK }
-
   /feedback:
     get:
       tags: [Feedback]

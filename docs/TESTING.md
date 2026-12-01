@@ -190,7 +190,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 15 | Open **Orders**: check **Active** and **History** | Your orders are in the right tab |
 | 16 | Reservations: pick a date, time and party size, then **Pick a table** on the map | The confirmation page shows the table, date and time |
 | 17 | Do C2 step 9 (the store console sees it), then open **Your reservations** and **Cancel** it | It's marked cancelled, and the slot is free again on the store console map |
-| 18 | Open **Profile** | Your name and favourite stalls |
+| 18 | Open **Profile** | Your name, student ID, order and reservation counts |
 | 19 | Open **Help and feedback**. Choose **Problem with an order**, pick an order, write a message, **Send feedback** | Your feedback appears in the list with a ticket number |
 | 20 | Sign out | Back to the sign-in page |
 

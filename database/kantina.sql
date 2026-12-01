@@ -100,14 +100,6 @@ CREATE TABLE announcements (
   updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE favourites (
-  user_id    INT UNSIGNED NOT NULL,
-  stall_id   VARCHAR(40)  NOT NULL,
-  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id, stall_id),
-  CONSTRAINT fk_fav_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- ---------- Tables & reservations ----------
 CREATE TABLE dining_tables (
   code   VARCHAR(8)  NOT NULL PRIMARY KEY,   -- T-01 ... T-40
@@ -310,8 +302,6 @@ INSERT INTO users (id, role, student_id, account, email, name, program, grad_yea
 (6, 'staff',   NULL,      'stall-03', NULL,                       'Noodle Bar staff',     NULL,    NULL, 'noodle-bar',    '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
 (7, 'staff',   NULL,      'stall-04', NULL,                       'Grill Station staff',  NULL,    NULL, 'grill-station', '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
 (8, 'admin',   NULL,      'admin',    NULL,                       'Canteen Admin',        NULL,    NULL, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe');
-
-INSERT INTO favourites (user_id, stall_id) VALUES (1, 'lolas-silog'), (1, 'kape-kanto');
 
 -- Menu content. Prices and stock match the ERP seed, so the app works
 -- right after import; ERP webhooks and the ERP sync keep them current.
