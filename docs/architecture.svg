@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1430 940" width="1430" height="940" font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#0F172A">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0F172A"/>
+    </marker>
+    <style>
+      .card { fill: #FFFFFF; stroke: #334155; stroke-width: 1.6; }
+      .t  { font-size: 13px; font-weight: 700; text-anchor: middle; }
+      .s  { font-size: 11.5px; text-anchor: middle; fill: #334155; }
+      .xs { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .h  { font-size: 15px; font-weight: 700; text-anchor: middle; }
+      .ln { stroke: #0F172A; stroke-width: 1.8; fill: none; }
+      .lbl { font-size: 12px; font-weight: 700; }
+      .mod { fill: #FFFBEB; stroke: #F59E0B; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1430" height="940" fill="#FFFFFF"/>
+
+  <!-- Title -->
+  <text x="20" y="36" font-size="22" font-weight="700">Kantina — System Architecture</text>
+  <text x="20" y="58" font-size="13" fill="#475569">One PHP app and one MySQL database. The ERP and CRM are internal modules; three third-party APIs.</text>
+
+  <g transform="translate(-210,0)">
+  <!-- ============ Users (top) ============ -->
+  <rect x="245" y="80" width="995" height="84" rx="12" fill="#FDF4FF" stroke="#D946EF" stroke-width="1.4"/>
+  <text x="256" y="96" font-size="12" font-weight="700" fill="#A21CAF">Users</text>
+  <rect x="265" y="102" width="330" height="52" rx="8" class="card"/>
+  <text x="430" y="124" class="t">Students</text>
+  <text x="430" y="142" class="s">phone or laptop browser</text>
+  <rect x="605" y="102" width="300" height="52" rx="8" class="card"/>
+  <text x="755" y="124" class="t">Stall staff</text>
+  <text x="755" y="142" class="s">store console · phone camera for QR scans</text>
+  <rect x="915" y="102" width="305" height="52" rx="8" class="card"/>
+  <text x="1067" y="124" class="t">Canteen admin</text>
+  <text x="1067" y="142" class="s">admin pages in a browser</text>
+
+  <!-- ============ School server ============ -->
+  <rect x="228" y="176" width="1032" height="748" rx="14" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="312" y="196" font-size="12" font-weight="700" fill="#475569">School server · Apache + PHP 8 + MySQL</text>
+
+  <rect x="245" y="206" width="995" height="702" rx="12" fill="#FFF7ED" stroke="#F59E0B" stroke-width="1.6"/>
+  <text x="800" y="229" class="h">Kantina · kantina.dcism.org</text>
+
+  <!-- Users -> pages -->
+  <line x1="300" y1="154" x2="300" y2="242" class="ln" marker-end="url(#arr)"/>
+  <line x1="640" y1="154" x2="640" y2="242" class="ln" marker-end="url(#arr)"/>
+  <line x1="950" y1="154" x2="950" y2="242" class="ln" marker-end="url(#arr)"/>
+
+  <!-- Presentation -->
+  <rect x="265" y="244" width="330" height="88" rx="8" class="card"/>
+  <text x="430" y="266" class="t">Student app · HTML, CSS, JavaScript</text>
+  <text x="430" y="287" class="xs">home · stalls · item · cart · checkout · payment ·</text>
+  <text x="430" y="303" class="xs">receipt · tracking · orders · reservations ·</text>
+  <text x="430" y="319" class="xs">profile · feedback · sign-in · sign-up</text>
+
+  <rect x="605" y="244" width="300" height="88" rx="8" class="card"/>
+  <text x="755" y="266" class="t">Store console · HTML, CSS, JS</text>
+  <text x="755" y="287" class="xs">orders board · menu · tables · refunds ·</text>
+  <text x="755" y="303" class="xs">analytics · stall settings ·</text>
+  <text x="755" y="319" class="xs">scan to claim (QR)</text>
+
+  <rect x="915" y="244" width="305" height="88" rx="8" class="card"/>
+  <text x="1067" y="266" class="t">Admin pages · PHP, sessions + CSRF</text>
+  <text x="1067" y="287" class="xs">dashboard · recent emails</text>
+  <text x="1067" y="303" class="xs">ERP: products &amp; stock · sales ledger · reports</text>
+  <text x="1067" y="319" class="xs">CRM: customers · feedback tickets</text>
+
+  <rect x="265" y="342" width="640" height="24" rx="6" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+  <text x="585" y="358" class="xs">js/api.js — API address, login token, error messages and the cart (localStorage)</text>
+
+  <line x1="585" y1="366" x2="585" y2="404" class="ln" marker-end="url(#arr)"/>
+  <text x="597" y="390" class="lbl">REST / JSON + Bearer JWT</text>
+  <line x1="1067" y1="332" x2="1067" y2="404" class="ln" marker-end="url(#arr)"/>
+  <text x="1079" y="372" class="lbl">direct PHP calls</text>
+
+  <!-- API -->
+  <rect x="265" y="406" width="640" height="270" rx="8" class="card"/>
+  <text x="585" y="428" class="t">Kantina REST API · PHP 8 (no framework)</text>
+  <rect x="280" y="440" width="610" height="26" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="585" y="457" class="xs">.htaccess → index.php → Router → middleware: JWT · role check · validation · request log</text>
+
+  <rect x="280" y="478" width="145" height="46" rx="6" class="mod"/>
+  <text x="352" y="497" class="t" font-size="12.5">Auth</text><text x="352" y="514" class="xs">password · Google · JWT</text>
+  <rect x="435" y="478" width="145" height="46" rx="6" class="mod"/>
+  <text x="507" y="497" class="t" font-size="12.5">Catalog</text><text x="507" y="514" class="xs">stalls · menus</text>
+  <rect x="590" y="478" width="145" height="46" rx="6" class="mod"/>
+  <text x="662" y="497" class="t" font-size="12.5">Orders</text><text x="662" y="514" class="xs">checkout · payment · slots</text>
+  <rect x="745" y="478" width="145" height="46" rx="6" class="mod"/>
+  <text x="817" y="497" class="t" font-size="12.5">Reservations</text><text x="817" y="514" class="xs">tables · check-in</text>
+
+  <rect x="280" y="532" width="145" height="46" rx="6" class="mod"/>
+  <text x="352" y="551" class="t" font-size="12.5">Seller</text><text x="352" y="568" class="xs">store console API</text>
+  <rect x="435" y="532" width="145" height="46" rx="6" class="mod"/>
+  <text x="507" y="551" class="t" font-size="12.5">Profile · Feedback</text><text x="507" y="568" class="xs">feedback = a ticket</text>
+  <rect x="590" y="532" width="145" height="46" rx="6" class="mod"/>
+  <text x="662" y="551" class="t" font-size="12.5">Notifier</text><text x="662" y="568" class="xs">emails via Brevo</text>
+  <rect x="745" y="532" width="145" height="46" rx="6" class="mod"/>
+  <text x="817" y="551" class="t" font-size="12.5">QR</text><text x="817" y="568" class="xs">codes via goQR.me</text>
+
+  <rect x="280" y="592" width="610" height="70" rx="6" fill="#FFFFFF" stroke="#64748B" stroke-dasharray="5 3"/>
+  <text x="585" y="616" class="t" font-size="12.5">Background job · cron.php, every minute (optional)</text>
+  <text x="585" y="638" class="xs">cancel unpaid GCash checkouts after 15 min · close orders not picked up · table reminders and no-shows</text>
+
+  <!-- Internal modules -->
+  <rect x="925" y="406" width="295" height="270" rx="8" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <text x="1072" y="428" class="t">Internal modules</text>
+  <text x="1072" y="444" class="xs">called directly · saved in the same transaction</text>
+
+  <rect x="938" y="454" width="269" height="106" rx="6" fill="#ECFEFF" stroke="#06B6D4" stroke-width="1.2"/>
+  <text x="1072" y="474" class="t" font-size="12.5">ERP module · Erp.php</text>
+  <text x="1072" y="492" class="xs">item master: price · stock · reorder level</text>
+  <text x="1072" y="508" class="xs">stock movements: sale · cancel · restock · count</text>
+  <text x="1072" y="524" class="xs">sales ledger: open → paid / cancelled</text>
+  <text x="1072" y="540" class="xs">reports: by day · hour · channel · top items</text>
+
+  <rect x="938" y="568" width="269" height="96" rx="6" fill="#F0FDF4" stroke="#22C55E" stroke-width="1.2"/>
+  <text x="1072" y="588" class="t" font-size="12.5">CRM module · Crm.php</text>
+  <text x="1072" y="606" class="xs">customers = students + their completed orders</text>
+  <text x="1072" y="622" class="xs">customer timeline · search</text>
+  <text x="1072" y="638" class="xs">feedback tickets: reply · status · email</text>
+
+  <!-- API -> modules -->
+  <line x1="905" y1="505" x2="936" y2="505" class="ln" marker-end="url(#arr)"/>
+  <line x1="905" y1="615" x2="936" y2="615" class="ln" marker-end="url(#arr)"/>
+
+  <!-- Database -->
+  <line x1="585" y1="676" x2="585" y2="716" class="ln"/>
+  <text x="597" y="701" font-size="11" fill="#475569">PDO (prepared statements)</text>
+  <line x1="1110" y1="676" x2="1110" y2="716" class="ln"/>
+
+  <path d="M265,728 V876 A477.5,12 0 0 0 1220,876 V728 Z" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <ellipse cx="742.5" cy="728" rx="477.5" ry="12" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <text x="742" y="764" class="t">MySQL · kantina (one database)</text>
+  <text x="742" y="786" class="s">accounts and catalog: users · stalls · menu_items (the item master)</text>
+  <text x="742" y="804" class="s">ordering and tables: checkouts · orders · order_items · dining_tables · reservations · table_blocks</text>
+  <text x="742" y="822" class="s">ERP module: erp_stock_movements · erp_sales_orders · erp_sales_order_lines (the sales ledger)</text>
+  <text x="742" y="840" class="s">CRM module: feedback (tickets) · customers come from users + orders</text>
+  <text x="742" y="858" class="s">support: notifications (email log) · request_log · kv_store (QR cache, login lockout)</text>
+
+  <!-- ============ External services (right) ============ -->
+  <rect x="1290" y="244" width="330" height="372" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4"/>
+  <text x="1305" y="266" font-size="14" font-weight="700">External cloud services</text>
+  <text x="1305" y="282" font-size="11.5" fill="#475569">third-party APIs, over HTTPS</text>
+
+  <rect x="1305" y="292" width="300" height="96" rx="8" class="card"/>
+  <text x="1455" y="313" class="t">Google Identity Services</text>
+  <text x="1455" y="332" class="s">"Sign in with Google" button + tokeninfo:</text>
+  <text x="1455" y="349" class="s">the API checks the ID token</text>
+  <text x="1455" y="366" class="s">(aud · iss · exp · school domain)</text>
+
+  <rect x="1305" y="400" width="300" height="96" rx="8" class="card"/>
+  <text x="1455" y="421" class="t">Brevo transactional email API</text>
+  <text x="1455" y="440" class="s">api-key: order received, ready, cancelled ·</text>
+  <text x="1455" y="457" class="s">table reserved, reminder · feedback reply</text>
+  <text x="1455" y="474" class="s">(logged on the admin dashboard)</text>
+
+  <rect x="1305" y="508" width="300" height="96" rx="8" class="card"/>
+  <text x="1455" y="529" class="t">goQR.me QR code API</text>
+  <text x="1455" y="548" class="s">QR codes for orders, checkouts,</text>
+  <text x="1455" y="565" class="s">reservations and student IDs;</text>
+  <text x="1455" y="582" class="s">fetched once, cached in kv_store</text>
+
+  <!-- API -> external (jumps over the modules' database line) -->
+  <path d="M860,676 V696 H1100 a10,10 0 0 1 20,0 H1272 V448 H1303" class="ln" marker-end="url(#arr)"/>
+  <text x="1140" y="690" class="lbl">HTTPS calls</text>
+
+  <!-- Student browser <-> Google -->
+  <path d="M430,102 V72 H1585 V290" class="ln" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <text x="1010" y="67" font-size="11.5" fill="#475569">Sign in with Google: the student's browser shows Google's button and gets an ID token</text>
+
+  <!-- ============ Legend ============ -->
+  <rect x="1290" y="636" width="330" height="288" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+  <text x="1305" y="664" font-size="14" font-weight="700">Legend</text>
+  <line x1="1305" y1="686" x2="1355" y2="686" class="ln" marker-end="url(#arr)"/>
+  <text x="1365" y="690" font-size="12">call (REST, HTTPS or PHP)</text>
+  <line x1="1305" y1="710" x2="1355" y2="710" class="ln"/>
+  <text x="1365" y="714" font-size="12">database access</text>
+  <rect x="1305" y="726" width="22" height="14" rx="3" class="mod"/>
+  <text x="1335" y="738" font-size="12">API module</text>
+  <rect x="1425" y="726" width="22" height="14" rx="3" fill="#ECFEFF" stroke="#06B6D4"/>
+  <text x="1453" y="738" font-size="12">ERP</text>
+  <rect x="1495" y="726" width="22" height="14" rx="3" fill="#F0FDF4" stroke="#22C55E"/>
+  <text x="1523" y="738" font-size="12">CRM</text>
+  <text x="1305" y="766" font-size="11.5" fill="#334155">The ERP and CRM are internal modules: the API</text>
+  <text x="1305" y="782" font-size="11.5" fill="#334155">and the admin pages call them directly.</text>
+  <text x="1305" y="804" font-size="11.5" fill="#334155">An order, its sale in the ledger and the stock it</text>
+  <text x="1305" y="820" font-size="11.5" fill="#334155">takes are saved in one database transaction:</text>
+  <text x="1305" y="836" font-size="11.5" fill="#334155">all of it or nothing (e.g. sold out → 409).</text>
+  <text x="1305" y="858" font-size="11.5" fill="#334155">Security: JWT for the app and console, sessions</text>
+  <text x="1305" y="874" font-size="11.5" fill="#334155">+ CSRF for the admin pages, bcrypt passwords,</text>
+  <text x="1305" y="890" font-size="11.5" fill="#334155">5-try lockout, PDO prepared statements, secrets</text>
+  <text x="1305" y="906" font-size="11.5" fill="#334155">in config.local.php (never served or committed).</text>
+  </g>
+</svg>
