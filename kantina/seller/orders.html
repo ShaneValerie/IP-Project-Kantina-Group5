@@ -79,6 +79,8 @@
 
   let orders = [];
   let busy = false;          // an action is in flight: don't redraw over it
+  let confirmingId = null;   // #91: order whose "Start now?" question is open (kept across the 5 s refresh)
+  let confirmTimer = null;
   let loadFailed = false;    // only toast the first failure in a row
   let refreshTimer = null;
 
@@ -184,7 +186,14 @@
         list.appendChild(empty);
       }
 
+      // #91: today's orders first (the API sorts by pickup day and time), then a line
+      // before the orders for another day, so they aren't started by mistake.
+      let dividerShown = false;
       inColumn.forEach((order, index) => {
+        if (!dividerShown && order.pickup_day !== "Today" && (col.status === "pending" || col.status === "paid")) {
+          list.appendChild(el("p", "column__divider", "For later"));
+          dividerShown = true;
+        }
         list.appendChild(buildCard(order, col.status, index));
       });
 
@@ -197,9 +206,9 @@
     const card = el("article", "card");
     card.dataset.id = order.id;
 
-    const isQueuedPrep = status === "preparing" && indexInColumn > 0;
+    // The first card in Preparing (earliest pickup) is highlighted as "next up",
+    // but every Preparing card can be marked ready (#91: they don't always finish in order).
     if (status === "preparing" && indexInColumn === 0) card.classList.add("is-active");
-    if (isQueuedPrep) card.classList.add("is-queued");
 
     // #90214 · Ana R.
     const head = el("div", "card__head");
@@ -239,30 +248,63 @@
 
     card.appendChild(el("p", "card__meta", statusText(order)));
 
-    const action = getAction(order, isQueuedPrep);
-    if (action) {
-      const btn = el("button", `card__btn card__btn--${action.style}`, action.label);
-      btn.dataset.action = action.action;
-      btn.dataset.id = order.id;
-      card.appendChild(btn);
+    // #91: starting an order for another day asks first, right on the card.
+    if (confirmingId === order.id) {
+      const ask = el("div", "card__confirm");
+      ask.setAttribute("role", "alert");
+      ask.appendChild(el("p", null, `This order is for ${pickupText(order)}. Start cooking now?`));
+      const row = el("div", "card__confirm-row");
+      row.appendChild(actionButton({ label: "Not yet", action: "cancelConfirm", style: "outline" }, order));
+      row.appendChild(actionButton({ label: "Start now", action: "start", style: "solid" }, order));
+      ask.appendChild(row);
+      card.appendChild(ask);
+      return card;
     }
+
+    const action = getAction(order);
+    if (action) card.appendChild(actionButton(action, order));
 
     return card;
   }
 
-  function getAction(order, isQueuedPrep) {
+  function actionButton(action, order) {
+    const btn = el("button", `card__btn card__btn--${action.style}`, action.label);
+    btn.type = "button";
+    btn.dataset.action = action.action;
+    btn.dataset.id = order.id;
+    return btn;
+  }
+
+  function getAction(order) {
     const status = order.status;
     // Pending GCash orders are still waiting for the student to pay: the API refuses Accept.
     if (status === "pending") return order.can_accept ? { label: "Accept", action: "accept", style: "solid" } : null;
-    if (status === "paid") return { label: "Start", action: "start", style: "solid" };
-    if (status === "preparing" && !isQueuedPrep) return { label: "Mark ready", action: "markReady", style: "solid" };
+    if (status === "paid") {
+      return order.pickup_day === "Today"
+        ? { label: "Start", action: "start", style: "solid" }
+        : { label: "Start", action: "confirmStart", style: "solid" };   // asks first (#91)
+    }
+    if (status === "preparing") return { label: "Mark ready", action: "markReady", style: "solid" };
     if (status === "ready") return { label: "Complete", action: "complete", style: "outline" };
     return null;
   }
 
+  // Open or close the "Start now?" question. It closes by itself after 10 s.
+  function setConfirming(id) {
+    confirmingId = id;
+    clearTimeout(confirmTimer);
+    if (id !== null) confirmTimer = setTimeout(() => setConfirming(null), 10000);
+    render();
+  }
+
   async function handleAction(btn) {
+    const id = Number(btn.dataset.id);
+    if (btn.dataset.action === "confirmStart") return setConfirming(id);
+    if (btn.dataset.action === "cancelConfirm") return setConfirming(null);
+
     const status = NEXT_STATUS[btn.dataset.action];
     if (!status || busy) return;
+    if (confirmingId === id) { confirmingId = null; clearTimeout(confirmTimer); }
 
     busy = true;
     btn.disabled = true;
