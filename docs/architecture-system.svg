@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1880 1080" width="1880" height="1080" font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#0F172A">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0F172A"/>
+    </marker>
+    <style>
+      .card { fill: #FFFFFF; stroke: #334155; stroke-width: 1.6; }
+      .t  { font-size: 13px; font-weight: 700; text-anchor: middle; }
+      .s  { font-size: 11.5px; text-anchor: middle; fill: #334155; }
+      .xs { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .h  { font-size: 15px; font-weight: 700; text-anchor: middle; }
+      .ln { stroke: #0F172A; stroke-width: 1.8; fill: none; }
+      .wh { stroke: #0F172A; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; }
+      .tag { fill: #FFFFFF; stroke: #94A3B8; stroke-width: 1; }
+      .tg { font-size: 11px; text-anchor: middle; fill: #0F172A; }
+      .tgb { font-size: 11px; font-weight: 700; text-anchor: middle; fill: #0F172A; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1880" height="1080" fill="#FFFFFF"/>
+
+  <!-- Title -->
+  <text x="20" y="42" font-size="22" font-weight="700">Kantina — System Architecture</text>
+  <text x="20" y="64" font-size="13" fill="#475569">Three separate systems (Kantina, Kantina ERP, Kantina CRM), each with its own database, integrated through REST APIs and signed webhooks</text>
+
+  <!-- ============ School server enclosure ============ -->
+  <rect x="228" y="76" width="1397" height="830" rx="14" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="245" y="97" font-size="13" font-weight="700" fill="#475569">School server (dcism.org) · Apache + PHP 8 + MySQL/MariaDB · one subdomain per system</text>
+
+  <!-- ============ Users (left) ============ -->
+  <rect x="15" y="92" width="200" height="250" rx="12" fill="#FDF4FF" stroke="#D946EF" stroke-width="1.4"/>
+  <text x="115" y="114" class="h">Users</text>
+  <rect x="30" y="125" width="170" height="88" rx="8" class="card"/>
+  <text x="115" y="160" class="t">Students</text>
+  <text x="115" y="180" class="s">phone or laptop browser</text>
+  <rect x="30" y="232" width="170" height="88" rx="8" class="card"/>
+  <text x="115" y="262" class="t">Stall staff</text>
+  <text x="115" y="281" class="s">store console in a browser,</text>
+  <text x="115" y="297" class="s">phone camera for QR scans</text>
+
+  <!-- ============ Kantina ============ -->
+  <rect x="245" y="110" width="790" height="780" rx="12" fill="#FFF7ED" stroke="#F59E0B" stroke-width="1.6"/>
+  <text x="640" y="134" class="h">Kantina · kantina.dcism.org</text>
+
+  <!-- Presentation -->
+  <rect x="265" y="150" width="750" height="62" rx="8" class="card"/>
+  <text x="640" y="173" class="t">Student app · HTML5, CSS3, vanilla JavaScript</text>
+  <text x="640" y="196" class="s">home · stall · item · cart · checkout · payment · receipt · tracking · orders · reserve · reservations · profile · feedback · sign-in · sign-up</text>
+
+  <rect x="265" y="222" width="750" height="58" rx="8" class="card"/>
+  <text x="640" y="244" class="t">Store console · integrations status page</text>
+  <text x="640" y="266" class="s">orders board · menu · tables · refunds · analytics · stall settings · scan to claim (QR)</text>
+
+  <rect x="265" y="290" width="750" height="26" rx="6" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+  <text x="640" y="307" class="s">js/api.js — shared helper for the API address, login token, error messages and the cart (localStorage)</text>
+
+  <line x1="640" y1="316" x2="640" y2="363" class="ln" marker-end="url(#arr)"/>
+  <text x="652" y="344" font-size="12" font-weight="700">REST / JSON + Bearer JWT</text>
+
+  <!-- API -->
+  <rect x="265" y="365" width="750" height="275" rx="8" class="card"/>
+  <text x="640" y="386" class="t">Kantina REST API · PHP 8 (no framework)</text>
+  <rect x="280" y="398" width="720" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="640" y="418" class="s">.htaccess  →  index.php (front controller)  →  Router  →  Middleware: JWT check · role check · input validation · request log</text>
+
+  <g>
+    <rect x="280" y="440" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="348" y="459" class="t" font-size="12.5">Auth</text><text x="348" y="476" class="xs">password · Google · JWT</text>
+    <rect x="426" y="440" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="494" y="459" class="t" font-size="12.5">Catalog</text><text x="494" y="476" class="xs">stalls · menu · stock</text>
+    <rect x="572" y="440" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="640" y="459" class="t" font-size="12.5">Orders</text><text x="640" y="476" class="xs">checkout · payment · slots</text>
+    <rect x="718" y="440" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="786" y="459" class="t" font-size="12.5">Reservations</text><text x="786" y="476" class="xs">tables · check-in</text>
+    <rect x="864" y="440" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="932" y="459" class="t" font-size="12.5">Seller</text><text x="932" y="476" class="xs">store console API</text>
+
+    <rect x="280" y="494" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="348" y="513" class="t" font-size="12.5">Profile · Feedback</text><text x="348" y="530" class="xs">feedback → CRM ticket</text>
+    <rect x="426" y="494" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="494" y="513" class="t" font-size="12.5">Integrations</text><text x="494" y="530" class="xs">webhook receiver</text>
+    <rect x="572" y="494" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="640" y="513" class="t" font-size="12.5">Outbox</text><text x="640" y="530" class="xs">retries to ERP / CRM</text>
+    <rect x="718" y="494" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="786" y="513" class="t" font-size="12.5">Notifier</text><text x="786" y="530" class="xs">emails via Brevo</text>
+    <rect x="864" y="494" width="136" height="46" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="932" y="513" class="t" font-size="12.5">QR</text><text x="932" y="530" class="xs">QR codes via goQR.me</text>
+  </g>
+
+  <rect x="280" y="554" width="720" height="70" rx="6" fill="#FFFFFF" stroke="#64748B" stroke-dasharray="5 3"/>
+  <text x="640" y="579" class="t" font-size="12.5">Background job · cron.php, every minute (optional)</text>
+  <text x="640" y="602" class="s">outbox retries · cancel unpaid GCash checkouts after 15 min · close orders not picked up · reservation reminders</text>
+
+  <!-- API -> DB -->
+  <line x1="565" y1="640" x2="565" y2="700" class="ln"/>
+  <text x="575" y="675" font-size="11" fill="#475569">PDO (prepared statements)</text>
+
+  <!-- Kantina DB -->
+  <path d="M265,712 V858 A300,12 0 0 0 865,858 V712 Z" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <ellipse cx="565" cy="712" rx="300" ry="12" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <text x="565" y="746" class="t">MySQL · kantina</text>
+  <text x="565" y="768" class="s">users · stalls* · menu_items* · checkouts · orders · order_items</text>
+  <text x="565" y="786" class="s">dining_tables · reservations · table_blocks · feedback · notifications</text>
+  <text x="565" y="804" class="s">integration_outbox · webhook_log · request_log · kv_store (QR cache, login lockout)</text>
+  <text x="565" y="828" class="xs" font-style="italic">* price and stock are a copy of the ERP's, kept up to date by webhooks</text>
+
+  <!-- Outbound HTTPS trunk -->
+  <line x1="940" y1="640" x2="940" y2="926" class="ln" marker-end="url(#arr)"/>
+  <text x="952" y="772" font-size="12" font-weight="700">HTTPS</text>
+  <text x="952" y="788" font-size="11" fill="#475569">calls to</text>
+  <text x="952" y="802" font-size="11" fill="#475569">external APIs</text>
+
+  <!-- ============ ERP ============ -->
+  <rect x="1255" y="110" width="360" height="375" rx="12" fill="#ECFEFF" stroke="#06B6D4" stroke-width="1.6"/>
+  <text x="1435" y="134" class="h">Kantina ERP · kantina-erp.dcism.org</text>
+
+  <rect x="1275" y="148" width="320" height="66" rx="8" class="card"/>
+  <text x="1435" y="170" class="t">ERP admin pages</text>
+  <text x="1435" y="188" class="s">dashboard · products · sales · reports · webhooks</text>
+  <text x="1435" y="204" class="xs">PHP sessions · CSRF tokens</text>
+
+  <line x1="1435" y1="214" x2="1435" y2="228" class="ln"/>
+  <path d="M1275,240 V348 A160,12 0 0 0 1595,348 V240 Z" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <ellipse cx="1435" cy="240" rx="160" ry="12" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <text x="1435" y="273" class="t">MySQL · kantina_erp</text>
+  <text x="1435" y="293" class="s">erp_products · erp_stock_movements</text>
+  <text x="1435" y="310" class="s">erp_sales_orders · erp_sales_order_lines</text>
+  <text x="1435" y="327" class="s">erp_stalls · erp_webhook_deliveries · erp_admins</text>
+
+  <line x1="1435" y1="360" x2="1435" y2="378" class="ln"/>
+  <rect x="1275" y="378" width="320" height="92" rx="8" class="card"/>
+  <text x="1435" y="398" class="t">ERP REST API v1 · X-Api-Key</text>
+  <text x="1435" y="417" class="s">Inventory: products, prices, stock</text>
+  <text x="1435" y="434" class="s">Sales orders: create · pay · cancel</text>
+  <text x="1435" y="451" class="s">Reports · Events → webhook sender</text>
+
+  <!-- ============ CRM ============ -->
+  <rect x="1255" y="505" width="360" height="385" rx="12" fill="#F0FDF4" stroke="#22C55E" stroke-width="1.6"/>
+  <text x="1435" y="529" class="h">Kantina CRM · kantina-crm.dcism.org</text>
+
+  <rect x="1275" y="543" width="320" height="112" rx="8" class="card"/>
+  <text x="1435" y="565" class="t">CRM REST API v1 · X-Api-Key</text>
+  <text x="1435" y="586" class="s">Customers: records and order history</text>
+  <text x="1435" y="604" class="s">Tickets: student feedback and replies</text>
+  <text x="1435" y="622" class="s">Reports · Events → webhook sender</text>
+
+  <line x1="1435" y1="655" x2="1435" y2="670" class="ln"/>
+  <path d="M1275,682 V784 A160,12 0 0 0 1595,784 V682 Z" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <ellipse cx="1435" cy="682" rx="160" ry="12" fill="#FFFFFF" stroke="#334155" stroke-width="1.6"/>
+  <text x="1435" y="715" class="t">MySQL · kantina_crm</text>
+  <text x="1435" y="735" class="s">crm_customers · crm_interactions</text>
+  <text x="1435" y="752" class="s">crm_tickets · crm_webhook_deliveries</text>
+  <text x="1435" y="769" class="s">crm_admins</text>
+
+  <line x1="1435" y1="796" x2="1435" y2="810" class="ln"/>
+  <rect x="1275" y="810" width="320" height="64" rx="8" class="card"/>
+  <text x="1435" y="832" class="t">CRM admin pages</text>
+  <text x="1435" y="850" class="s">dashboard · customers · tickets · webhooks</text>
+  <text x="1435" y="866" class="xs">PHP sessions · CSRF tokens</text>
+
+  <!-- ============ Kantina <-> ERP ============ -->
+  <line x1="1015" y1="400" x2="1275" y2="400" class="ln" marker-end="url(#arr)"/>
+  <rect x="1055" y="378" width="180" height="44" rx="6" class="tag"/>
+  <text x="1145" y="393" class="tgb">REST + X-Api-Key</text>
+  <text x="1145" y="407" class="tg">sales orders, product edits,</text>
+  <text x="1145" y="419" class="tg">sales reports</text>
+
+  <line x1="1275" y1="458" x2="1015" y2="458" class="wh" marker-end="url(#arr)"/>
+  <rect x="1055" y="436" width="180" height="44" rx="6" class="tag"/>
+  <text x="1145" y="451" class="tgb">HMAC-signed webhooks</text>
+  <text x="1145" y="465" class="tg">product.updated · stock.low</text>
+  <text x="1145" y="477" class="tg">stock.depleted</text>
+
+  <!-- ============ Kantina <-> CRM ============ -->
+  <line x1="1015" y1="570" x2="1275" y2="570" class="ln" marker-end="url(#arr)"/>
+  <rect x="1055" y="548" width="180" height="44" rx="6" class="tag"/>
+  <text x="1145" y="563" class="tgb">REST + X-Api-Key</text>
+  <text x="1145" y="577" class="tg">completed orders,</text>
+  <text x="1145" y="589" class="tg">feedback tickets</text>
+
+  <line x1="1275" y1="626" x2="1015" y2="626" class="wh" marker-end="url(#arr)"/>
+  <rect x="1055" y="606" width="180" height="34" rx="6" class="tag"/>
+  <text x="1145" y="620" class="tgb">HMAC-signed webhook</text>
+  <text x="1145" y="634" class="tg">ticket.updated</text>
+
+  <!-- ============ Users -> Kantina pages ============ -->
+  <path d="M200,169 H232 V181 H263" class="ln" marker-end="url(#arr)"/>
+  <path d="M200,276 H240 V251 H263" class="ln" marker-end="url(#arr)"/>
+
+  <!-- ============ Admin (right) ============ -->
+  <rect x="1660" y="440" width="205" height="150" rx="12" fill="#FDF4FF" stroke="#D946EF" stroke-width="1.4"/>
+  <text x="1762" y="462" class="h">Users</text>
+  <rect x="1675" y="475" width="175" height="98" rx="8" class="card"/>
+  <text x="1762" y="506" class="t">Canteen admin</text>
+  <text x="1762" y="526" class="s">ERP and CRM admin</text>
+  <text x="1762" y="542" class="s">pages in a browser</text>
+  <path d="M1675,500 H1650 V181 H1597" class="ln" marker-end="url(#arr)"/>
+  <path d="M1675,548 H1638 V842 H1597" class="ln" marker-end="url(#arr)"/>
+
+  <!-- ============ External services ============ -->
+  <rect x="245" y="930" width="790" height="135" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4"/>
+  <text x="640" y="952" class="h">External cloud services (third-party APIs)</text>
+
+  <rect x="260" y="964" width="245" height="88" rx="8" class="card"/>
+  <text x="382" y="984" class="t">Google Identity Services</text>
+  <text x="382" y="1003" class="s">"Sign in with Google" button</text>
+  <text x="382" y="1020" class="s">+ tokeninfo API: the server checks</text>
+  <text x="382" y="1037" class="s">the ID token (aud · iss · exp)</text>
+
+  <rect x="517" y="964" width="245" height="88" rx="8" class="card"/>
+  <text x="640" y="984" class="t">Brevo transactional email API</text>
+  <text x="640" y="1003" class="s">HTTPS + api-key: order received,</text>
+  <text x="640" y="1020" class="s">ready, cancelled · table reserved,</text>
+  <text x="640" y="1037" class="s">reminder · feedback reply</text>
+
+  <rect x="774" y="964" width="245" height="88" rx="8" class="card"/>
+  <text x="896" y="984" class="t">goQR.me QR code API</text>
+  <text x="896" y="1003" class="s">QR codes for orders, checkouts,</text>
+  <text x="896" y="1020" class="s">reservations and student IDs;</text>
+  <text x="896" y="1037" class="s">fetched once, cached in kv_store</text>
+
+  <!-- Student browser <-> Google -->
+  <path d="M40,342 V1008 H258" class="ln" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <text x="52" y="700" font-size="12" font-weight="700">Sign in with Google</text>
+  <text x="52" y="716" font-size="11" fill="#475569">the student's browser shows</text>
+  <text x="52" y="731" font-size="11" fill="#475569">Google's button and receives</text>
+  <text x="52" y="746" font-size="11" fill="#475569">an ID token for the API</text>
+
+  <!-- ============ Legend ============ -->
+  <rect x="1255" y="930" width="610" height="135" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+  <text x="1275" y="954" font-size="14" font-weight="700">Legend</text>
+  <line x1="1275" y1="976" x2="1335" y2="976" class="ln" marker-end="url(#arr)"/>
+  <text x="1347" y="980" font-size="12">request (REST or HTTPS call)</text>
+  <line x1="1555" y1="976" x2="1615" y2="976" class="wh" marker-end="url(#arr)"/>
+  <text x="1627" y="980" font-size="12">signed webhook (event pushed back)</text>
+  <text x="1275" y="1005" font-size="11.5" fill="#334155">Calls to the ERP and CRM are saved in a transactional outbox together with the order and retried</text>
+  <text x="1275" y="1021" font-size="11.5" fill="#334155">after 30 s, 2 min, 10 min and 30 min, so nothing is lost while those systems are offline.</text>
+  <text x="1275" y="1037" font-size="11.5" fill="#334155">The ERP and CRM endpoints ignore repeated requests, so a retry never counts a sale twice.</text>
+  <text x="1275" y="1053" font-size="11.5" fill="#334155">Webhooks are checked with HMAC-SHA256 (5-minute window) and de-duplicated by event id.</text>
+</svg>
