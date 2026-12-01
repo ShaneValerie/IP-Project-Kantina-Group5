@@ -380,7 +380,7 @@ To see a real email:
 4. Create a student with your real email: on the sign-in page click **Create account**, or use the API (Swagger **POST /auth/register**, or curl):
    ```bash
    curl -s -X POST http://localhost:8000/api/auth/register -H "Content-Type: application/json" \
-     -d '{"student_id":"24-12345","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
+     -d '{"student_id":"24123456","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
    ```
 5. Sign in with that student ID and place an order. **Expect:** an email within a minute, and status *sent* on the Integrations page. *failed* shows Brevo's error message (wrong key, unverified sender, or Brevo's IP restriction, see [DEPLOYMENT.md](DEPLOYMENT.md#step-9--turn-on-real-emails-brevo)).
 

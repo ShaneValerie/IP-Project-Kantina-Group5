@@ -210,9 +210,9 @@ Wrong password → `401 invalid_credentials`. Five wrong tries → `429 too_many
 ```
 
 ### `POST /auth/register`
-`{ "student_id": "24-10001", "name": "Juan Dela Cruz", "email": "juan@example.com", "password": "at-least-8", "program": "BS IT", "grad_year": 2028 }` → `201` with `token` + `user`.
+`{ "student_id": "24101234", "name": "Juan Dela Cruz", "email": "juan@example.com", "password": "at-least-8", "program": "BS IT", "grad_year": 2028 }` → `201` with `token` + `user`.
 Used by the **Create account** page (`signup.html`). The answer is the same as a sign-in, so the student is signed in straight away.
-- `student_id` must look like `24-10001` (2 digits, a dash, 4–5 digits). `password` is 8–72 characters. `program` and `grad_year` are optional.
+- `student_id` must be **8 digits**, e.g. `24101234`. `password` is 8–72 characters. `program` and `grad_year` are optional.
 - Student ID or email already used → `409 account_exists`, with `fields` saying which one:
   `{ "student_id": "This student ID already has an account. Sign in instead." }`
 - Anything else wrong → `422 validation_error` with `fields`.
@@ -225,7 +225,7 @@ Used by the **Create account** page (`signup.html`). The answer is the same as a
 Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Google (`https://oauth2.googleapis.com/tokeninfo`): it must be made for our Client ID, by Google, not expired, with a verified email, and from `allowed_domain` when one is set.
 - The email belongs to a student → `200 { "token": "…", "user": {…}, "created": false }` (same as `/auth/login`)
 - No account yet → `200 { "needs_student_id": true, "profile": { "name": "Maria Santos", "email": "maria@usc.edu.ph" } }`
-- Send again with `{ "credential": "…", "student_id": "24-10001", "program": "BS IT" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
+- Send again with `{ "credential": "…", "student_id": "24101234", "program": "BS IT" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
 
 | Error | When |
 |---|---|

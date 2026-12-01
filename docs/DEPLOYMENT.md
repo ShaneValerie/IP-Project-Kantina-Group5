@@ -203,7 +203,7 @@ Optional, but it shows a real third-party API working. Without it, emails are on
 6. Test: create a student with your real email (on the sign-in page click **Create account**, or from the server):
    ```bash
    curl -s -X POST https://kantina-g5.dcism.org/api/auth/register -H "Content-Type: application/json" \
-     -d '{"student_id":"24-12345","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
+     -d '{"student_id":"24123456","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
    ```
    Sign in with that student ID, place an order, and check your inbox and the Integrations page → Emails (status *sent*).
 

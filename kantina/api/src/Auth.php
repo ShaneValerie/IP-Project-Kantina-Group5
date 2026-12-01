@@ -84,7 +84,7 @@ final class Auth
     public static function register(Request $req): array
     {
         $d = Validator::check($req->body(), [
-            'student_id' => 'required|string|regex:/^\d{2}-\d{4,5}$/',
+            'student_id' => 'required|string|regex:/^\d{8}$/',
             'name' => 'required|string|min:2|max:120',
             'email' => 'required|email|max:120',
             'password' => 'required|string|min:8|max:72',
