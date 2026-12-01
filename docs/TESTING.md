@@ -406,7 +406,8 @@ Needs a free **OAuth Client ID** from Google (about 10 minutes, once). Without i
    `'allowed_domain' => 'usc.edu.ph'` accepts only school Google accounts.
 5. Open the sign-in page. **Expect:** *Continue with Google* under the form.
    - Pick a Google account whose email matches a student → signed in.
-   - A new Google account → "Almost done" → enter a student ID → signed in, and the account shows on the Profile page.
+   - A new **@usc.edu.ph** account (`<8-digit ID>@usc.edu.ph`) → signed in straight away; the student ID on the Profile page is the number from the email.
+   - A new personal Gmail → "Almost done" → enter an 8-digit student ID → signed in.
    - With `allowed_domain` set, a personal Gmail → "Use your @usc.edu.ph Google account."
 
 `config.local.php` is ignored by Git, so each person adds the Client ID on their own laptop and on the server.

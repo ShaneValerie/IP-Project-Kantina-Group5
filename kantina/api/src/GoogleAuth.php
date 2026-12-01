@@ -4,7 +4,9 @@
  *
  *   GET  /auth/google   is the Google button turned on? (and the public Client ID the page needs)
  *   POST /auth/google   { credential }                → signed in (the Google email matches a student)
- *                                                      or { needs_student_id: true } (new to Kantina)
+ *                                                      → @usc.edu.ph account: the student ID is taken from the
+ *                                                        email (22800098@usc.edu.ph → 22800098), no questions
+ *                                                      or { needs_student_id: true } (other accounts, e.g. Gmail)
  *                       { credential, student_id, … } → creates the account, then signed in
  *
  * How it works:
@@ -17,6 +19,8 @@
 final class GoogleAuth
 {
     private const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+    /** School emails are <8-digit student ID>@usc.edu.ph. */
+    private const SCHOOL_DOMAIN = 'usc.edu.ph';
 
     public static function routes(Router $r): void
     {
@@ -69,7 +73,20 @@ final class GoogleAuth
             throw new HttpError(409, 'account_exists', 'This Google account belongs to a store account. Use the store login.');
         }
 
-        // 2. New to Kantina: we need a student ID first (Google doesn't know it).
+        // 2. A USC account: the student ID is in the email, so no need to ask.
+        $studentId = self::studentIdFromEmail($email);
+        if ($studentId !== null) {
+            $user = Db::one("SELECT * FROM users WHERE role = 'student' AND student_id = ?", [$studentId]);
+            if ($user) {
+                // The account was made earlier with a password (maybe with another email).
+                // Google just proved this person owns <ID>@usc.edu.ph, so it's their account.
+                return ['token' => Auth::token($user), 'user' => Auth::format($user), 'created' => false];
+            }
+            $user = self::createStudent($studentId, $email, $google, null);
+            return [['token' => Auth::token($user), 'user' => Auth::format($user), 'created' => true], 201];
+        }
+
+        // 3. Any other Google account (e.g. Gmail): we need a student ID first (Google doesn't know it).
         if (empty($body['student_id'])) {
             return [
                 'needs_student_id' => true,
@@ -77,7 +94,7 @@ final class GoogleAuth
             ];
         }
 
-        // 3. Second step: create the student account, then sign in.
+        // 4. Second step: create the student account, then sign in.
         $d = Validator::check($body, [
             'student_id' => 'required|string|regex:/^\d{8}$/',
             'program' => 'string|max:60',
@@ -87,14 +104,27 @@ final class GoogleAuth
                 'student_id' => 'This student ID already has an account. Sign in with your password, or use the Google account you signed up with.',
             ]);
         }
+        $user = self::createStudent($d['student_id'], $email, $google, $d['program'] ?? null);
+        return [['token' => Auth::token($user), 'user' => Auth::format($user), 'created' => true], 201];
+    }
+
+    /** "22800098@usc.edu.ph" → "22800098". Any other email (or not 8 digits) → null. */
+    public static function studentIdFromEmail(string $email): ?string
+    {
+        return preg_match('/^(\d{8})@' . preg_quote(self::SCHOOL_DOMAIN, '/') . '$/', strtolower($email), $m) ? $m[1] : null;
+    }
+
+    /** Save a new student who signs in with Google (no password). */
+    private static function createStudent(string $studentId, string $email, array $google, ?string $program): array
+    {
         $name = trim((string) ($google['name'] ?? ''));
         try {
             $id = Db::insert('users', [
                 'role' => 'student',
-                'student_id' => $d['student_id'],
+                'student_id' => $studentId,
                 'email' => $email,
                 'name' => $name !== '' ? mb_substr($name, 0, 120) : strstr($email, '@', true),
-                'program' => $d['program'] ?? null,
+                'program' => $program,
                 // No password: this student signs in with Google. A random hash that nobody knows
                 // keeps the column filled and makes password sign-in impossible for this account.
                 'password_hash' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),
@@ -105,8 +135,7 @@ final class GoogleAuth
             }
             throw $e;
         }
-        $user = Db::one('SELECT * FROM users WHERE id = ?', [$id]);
-        return [['token' => Auth::token($user), 'user' => Auth::format($user), 'created' => true], 201];
+        return Db::one('SELECT * FROM users WHERE id = ?', [$id]);
     }
 
     /**
