@@ -17,6 +17,7 @@ $modules = [
     'GoogleAuth',
     'Clients',
     'Catalog',
+    'Erp',
     'Integrations',
     'Outbox',
     'Orders',

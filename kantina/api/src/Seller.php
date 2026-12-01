@@ -6,10 +6,10 @@
  *   Orders board   GCash:   paid → preparing → ready → completed
  *                  Counter: pending → preparing → ready → completed (cash taken at pickup)
  *                  cancel while pending / paid / preparing; ready → unclaimed if never picked up
- *   Menu           price / stock / availability → Kantina ERP
- *                  name / description / section → saved in Kantina
+ *   Menu           name / description / section, plus price / stock / availability
+ *                  (the ERP module's item master, with stock movements)
  *   Tables         floor map, block slots for cleaning or events
- *   Analytics      revenue, orders and top items from the ERP sales ledger
+ *   Analytics      revenue, orders and top items from the sales ledger (ERP module)
  *   Settings       opening hours, prep time, description, "Closed today"
  *   Refunds        cancelled paid orders: what is owed, and marking it refunded
  */
@@ -60,7 +60,6 @@ final class Seller
         Orders::expireUnpaid();
         Orders::closeUnclaimed();
         Reservations::housekeeping();   // release no-shows and send table reminders (the board polls often)
-        Outbox::tick(1);   // deliver one waiting ERP message, if any
         $rows = Db::all(
             Orders::orderSql() . " WHERE o.stall_id = ?
               AND (o.status IN ('pending', 'paid', 'preparing', 'ready') OR (o.status = 'completed' AND o.completed_at >= CURDATE()))
@@ -147,7 +146,6 @@ final class Seller
             }
         }
 
-        $paidNow = false;
         if ($to === 'cancelled') {
             if (!Orders::cancelOrder($order, 'Cancelled by ' . $order['stall_name'], ['pending', 'paid', 'preparing'])) {
                 throw new HttpError(409, 'invalid_transition', "Order #{$order['id']} changed in the meantime — refresh the board.");
@@ -157,7 +155,7 @@ final class Seller
             }
         } else {
             $column = ['paid' => 'paid_at', 'preparing' => 'preparing_at', 'ready' => 'ready_at', 'completed' => 'completed_at', 'unclaimed' => null][$to];
-            Db::tx(function () use ($order, $from, $to, $column, &$paidNow) {
+            Db::tx(function () use ($order, $from, $to, $column) {
                 // Lock checkout, then order (same order as payments/cancellations), and re-check the status.
                 Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$order['checkout_id']]);
                 $current = Db::value('SELECT status FROM orders WHERE id = ? FOR UPDATE', [$order['id']]);
@@ -174,8 +172,7 @@ final class Seller
                 // student picks up an order they haven't paid yet (pay at pickup, #82).
                 if ($order['payment_method'] === 'counter' && (int) $unpaid && in_array($to, ['paid', 'completed'], true)) {
                     Db::exec('UPDATE orders SET paid_at = COALESCE(paid_at, NOW()) WHERE id = ?', [$order['id']]);
-                    Outbox::enqueue('erp.sales_order.pay', $order['ref']);
-                    $paidNow = true;
+                    Erp::paySale($order['ref']);   // the sale now counts as revenue
                 }
                 if (in_array($to, ['paid', 'completed', 'unclaimed'], true)) {
                     // The checkout is paid once nothing in it is still owed (see Orders::settleCounterCheckout).
@@ -186,9 +183,6 @@ final class Seller
                     Crm::enqueueOrderCompleted($order);
                 }
             });
-            if ($paidNow) {
-                Outbox::process([$order['ref']]);
-            }
             if ($to === 'completed') {
                 // Try right away; if the CRM is offline the outbox retries later.
                 Outbox::process([Crm::orderOutboxRef($order['ref'])], 1, 3);
@@ -236,7 +230,13 @@ final class Seller
         return $row;
     }
 
-    /** New item: created in the ERP (gets its SKU, price, stock), then described in Kantina (section, description). */
+    /** Who made a change, for the stock movement history: "staff:stall-01". */
+    private static function actor(Request $req): string
+    {
+        return $req->user['role'] . ':' . ($req->user['account'] ?? $req->user['id']);
+    }
+
+    /** New item: added to the item master (gets its SKU, price, stock) and described (section, description). */
     public static function createItem(Request $req): array
     {
         $stall = Auth::stallOf($req);
@@ -250,23 +250,23 @@ final class Seller
             'type' => 'in:menu,addon',
         ]);
         $type = $d['type'] ?? 'menu';
-        $erp = ErpClient::must('POST', '/products', [
-            'stall_code' => $stall,
-            'name' => $d['name'],
-            'type' => $type,
-            'price' => $d['price'],
-            'stock' => $d['stock'] ?? 0,
-            'track_stock' => $type === 'menu',
-            'is_active' => $d['available'] ?? true,
-        ]);
-        $product = $erp['product'];
-        Catalog::applyErpProduct($product);
-        Catalog::saveContent($product['sku'], [
-            'name' => $d['name'],
-            'section' => $d['section'] ?? ($type === 'addon' ? 'Add-ons' : 'Menu'),
-            'description' => $d['description'] ?? null,
-        ]);
-        return [['item' => self::formatMenuItem(self::ownItem($stall, $product['sku']))], 201];
+        $sku = Db::tx(function () use ($req, $stall, $d, $type) {
+            $item = Erp::createProduct([
+                'stall_id' => $stall,
+                'name' => $d['name'],
+                'type' => $type,
+                'price' => $d['price'],
+                'stock' => $d['stock'] ?? 0,
+                'track_stock' => $type === 'menu',
+                'is_active' => $d['available'] ?? true,
+            ], self::actor($req));
+            Catalog::saveContent($item['sku'], [
+                'section' => $d['section'] ?? ($type === 'addon' ? 'Add-ons' : 'Menu'),
+                'description' => $d['description'] ?? null,
+            ]);
+            return $item['sku'];
+        });
+        return [['item' => self::formatMenuItem(self::ownItem($stall, $sku))], 201];
     }
 
     public static function updateItem(Request $req): array
@@ -281,20 +281,19 @@ final class Seller
             'description' => 'string|max:2000',
             'section' => 'string|max:60',
         ]);
-        $erpFields = [];
-        foreach (['price' => 'price', 'stock' => 'stock', 'available' => 'is_active', 'name' => 'name'] as $in => $out) {
+        // Price, stock and availability: the ERP module (a stock change is recorded as a count).
+        $stockFields = [];
+        foreach (['price' => 'price', 'stock' => 'stock', 'available' => 'is_active'] as $in => $out) {
             if (array_key_exists($in, $d)) {
-                $erpFields[$out] = $d[$in];
+                $stockFields[$out] = $d[$in];
             }
         }
-        if (isset($erpFields['stock']) && !(int) $row['track_stock']) {
-            unset($erpFields['stock']);
-        }
-        if ($erpFields) {
-            $erp = ErpClient::must('PATCH', '/products/' . rawurlencode($row['sku']), $erpFields);
-            Catalog::applyErpProduct($erp['product']);
-        }
-        Catalog::saveContent($row['sku'], $d);
+        Db::tx(function () use ($req, $row, $d, $stockFields) {
+            if ($stockFields) {
+                Erp::updateProduct($row['sku'], $stockFields, self::actor($req));
+            }
+            Catalog::saveContent($row['sku'], $d);   // name, description, section
+        });
         return ['item' => self::formatMenuItem(self::ownItem($stall, $row['sku']))];
     }
 
@@ -569,9 +568,8 @@ final class Seller
         $range = (int) ($req->query['range'] ?? 7) === 30 ? 30 : 7;
         $to = date('Y-m-d');
         $from = date('Y-m-d', strtotime('-' . ($range - 1) . ' days'));
-        $qs = http_build_query(['stall' => $stall, 'from' => $from, 'to' => $to]);
-        $sales = ErpClient::must('GET', "/reports/sales?$qs");
-        $top = ErpClient::must('GET', "/reports/top-items?$qs&limit=5");
+        $sales = Erp::salesReport($stall, $from, $to);
+        $top = ['items' => Erp::topItems($stall, $from, $to, 5)];
 
         $totalOrders = max(1, (int) $sales['totals']['orders']);
         $hours = $sales['by_hour'];
@@ -588,7 +586,7 @@ final class Seller
             'range' => $range,
             'from' => $from,
             'to' => $to,
-            'source' => 'erp',
+            'source' => 'ledger',
             'revenue' => $sales['totals']['revenue'],
             'orders' => $sales['totals']['orders'],
             'avg_ticket' => round($sales['totals']['avg_ticket']),

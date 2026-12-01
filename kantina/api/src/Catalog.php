@@ -2,12 +2,10 @@
 /**
  * Catalog: stalls and menus.
  *
- * Kantina owns the menu content (stalls, names, descriptions, photos,
- * sections, add-ons) and staff edit it in the store console.
- * Price, stock and availability come from the Kantina ERP item master,
- * joined by SKU. The ERP copy is refreshed by ERP webhooks (instant) and by
- * a full sync (POST /integrations/erp/sync), so pages never wait on the ERP
- * and keep working if it is briefly offline.
+ * menu_items holds each item's content (name, description, photo, section,
+ * add-ons), edited in the store console, and its price, stock and
+ * availability, which belong to the ERP module (see Erp.php): students
+ * always see the current numbers.
  */
 final class Catalog
 {
@@ -146,7 +144,7 @@ final class Catalog
 
     public static function isAvailable(array $row, array $formattedStall): bool
     {
-        return (int) $row['is_active'] === 1 && $row['erp_synced_at'] !== null && !self::isSoldOut($row) && $formattedStall['accepts_orders'];
+        return (int) $row['is_active'] === 1 && !self::isSoldOut($row) && $formattedStall['accepts_orders'];
     }
 
     public static function formatItem(array $row, array $formattedStall): array
@@ -167,52 +165,7 @@ final class Catalog
         ];
     }
 
-    // ================================================================ syncing
-    /** Pull every product from the ERP (price, stock, availability). Returns counts for the status page. */
-    public static function fullSync(): array
-    {
-        $erp = ErpClient::must('GET', '/products', null, 10);
-        Db::tx(function () use ($erp) {
-            foreach ($erp['products'] as $p) {
-                self::applyErpProduct($p);
-            }
-        });
-        Support::kvSet('last_erp_sync', date('c'));
-        return [
-            'erp_products' => count($erp['products']),
-            'synced_at' => date('c'),
-        ];
-    }
-
-    /**
-     * Price/stock/availability fields only — the content (name shown to
-     * students, description, photo, section) stays as Kantina has it.
-     * A product added in the ERP that Kantina has never seen is listed under
-     * its ERP name, so staff can then describe it in the store console.
-     */
-    public static function applyErpProduct(array $p): void
-    {
-        Db::exec(
-            'INSERT INTO menu_items (sku, stall_id, type, section, name, price, stock, track_stock, is_active, is_published, erp_synced_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW())
-             ON DUPLICATE KEY UPDATE price = VALUES(price), stock = VALUES(stock), track_stock = VALUES(track_stock),
-               is_active = VALUES(is_active), erp_synced_at = NOW()',
-            [
-                $p['sku'], $p['stall_code'], $p['type'], $p['type'] === 'addon' ? 'Add-ons' : 'Menu', $p['name'], $p['price'], (int) $p['stock'],
-                !empty($p['track_stock']) ? 1 : 0, !empty($p['is_active']) ? 1 : 0,
-            ]
-        );
-        Support::kvSet('last_erp_sync', date('c'));
-    }
-
-    /** Stock levels returned by the ERP after a sale or cancellation. */
-    public static function applyStock(array $stock): void
-    {
-        foreach ($stock as $s) {
-            Db::exec('UPDATE menu_items SET stock = ?, erp_synced_at = NOW() WHERE sku = ?', [(int) $s['stock'], $s['sku']]);
-        }
-    }
-
+    // ================================================================ editing
     /** Save content edits made in the store console (name, description, section). */
     public static function saveContent(string $sku, array $fields): void
     {

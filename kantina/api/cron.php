@@ -16,7 +16,7 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/lib/bootstrap.php';
 Config::load(dirname(__DIR__), 'kantina');
 // The same modules as index.php: the outbox can call into any of them (e.g. Crm for CRM tickets).
-foreach (['Support', 'Auth', 'Clients', 'Catalog', 'Integrations', 'Outbox', 'Orders', 'Reservations', 'Crm', 'Feedback', 'Notifier'] as $module) {
+foreach (['Support', 'Auth', 'Clients', 'Catalog', 'Erp', 'Integrations', 'Outbox', 'Orders', 'Reservations', 'Crm', 'Feedback', 'Notifier'] as $module) {
     require_once __DIR__ . "/src/$module.php";
 }
 

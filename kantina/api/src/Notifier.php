@@ -5,7 +5,7 @@
  *
  *   order received   after GCash payment, or right away for pay-at-counter orders
  *   order ready      when the stall marks it ready (if the student keeps pickup alerts on)
- *   order cancelled  by the stall, the 15-minute payment expiry, or a later ERP refusal
+ *   order cancelled  by the stall or by the 15-minute payment expiry
  *   reservation      when a table is booked, and a reminder 30 minutes before
  *   feedback reply   when the canteen answers in the CRM
  *
@@ -111,8 +111,8 @@ final class Notifier
     }
 
     /**
-     * Orders cancelled by the stall, by the 15-minute payment expiry, or because the ERP ran out
-     * of stock (#89): one email with each order's reason, and the refund if one is owed.
+     * Orders cancelled by the stall or by the 15-minute payment expiry (#89): one email with
+     * each order's reason, and the refund if one is owed.
      * Not sent when the student cancels it themselves.
      *
      * @param int[] $orderIds orders of the same student (e.g. one checkout)
