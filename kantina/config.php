@@ -13,16 +13,12 @@ return [
         'user' => 'root',
         'pass' => '',
     ],
-    // Public base URLs of the three apps. Empty = the apps are sibling folders on the same host.
-    'urls' => ['kantina' => '', 'erp' => '', 'crm' => ''],
+    // Public base URL of the app. Empty = worked out from the request (fine on XAMPP).
+    'urls' => ['kantina' => ''],
 
     // Login tokens (JWT, HS256)
     'jwt_secret' => 'dev-kantina-jwt-secret',
     'token_ttl_hours' => 168,
-
-    // Integrations — keys must match the ERP / CRM configs
-    'erp' => ['api_key' => 'dev-erp-api-key', 'webhook_secret' => 'dev-erp-webhook-secret'],
-    'crm' => ['api_key' => 'dev-crm-api-key', 'webhook_secret' => 'dev-crm-webhook-secret'],
 
     // Ordering
     'service_fee' => 5,
