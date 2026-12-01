@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create account — Kantina</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
+</head>
+<body class="page-signin page-signup">
+<div class="app-frame" id="screen-signin">
+  <div class="scroll">
+    <div class="signin-top">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M6 3v8a3 3 0 0 0 3 3v7M6 3v5M9 3v5M6 8h3M17 3c-2 1.2-2 4-2 6 0 1.6.8 2.6 2 3v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h2>Create account</h2>
+      <p>Order ahead and reserve tables at the USC canteen.</p>
+    </div>
+
+    <form id="signup-form" novalidate>
+      <div class="field">
+        <label for="su-name">Full name</label>
+        <input id="su-name" type="text" placeholder="e.g. Juan Dela Cruz" autocomplete="name" maxlength="120" required>
+        <p class="field-error" data-error="name"></p>
+      </div>
+      <div class="field">
+        <label for="su-id">Student ID</label>
+        <input id="su-id" type="text" placeholder="e.g. 24-10001" autocomplete="username" inputmode="numeric" maxlength="8" required>
+        <p class="field-error" data-error="student_id"></p>
+      </div>
+      <div class="field">
+        <label for="su-email">Email</label>
+        <input id="su-email" type="email" placeholder="you@usc.edu.ph" autocomplete="email" maxlength="120" required>
+        <p class="field-hint">Receipts and "order ready" emails go here.</p>
+        <p class="field-error" data-error="email"></p>
+      </div>
+      <div class="field">
+        <label for="su-program">Program <span class="field-optional">(optional)</span></label>
+        <input id="su-program" type="text" placeholder="e.g. BS IT" maxlength="60">
+        <p class="field-error" data-error="program"></p>
+      </div>
+      <div class="field">
+        <label for="su-password">Password</label>
+        <input id="su-password" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="72" required>
+        <p class="field-error" data-error="password"></p>
+      </div>
+      <div class="field">
+        <label for="su-confirm">Confirm password</label>
+        <input id="su-confirm" type="password" autocomplete="new-password" maxlength="72" required>
+        <p class="field-error" data-error="confirm"></p>
+      </div>
+
+      <p class="signin-error" id="signup-error" role="alert" hidden></p>
+
+      <div class="signin-actions">
+        <button class="btn btn-primary" type="submit" id="signup-btn">Create account</button>
+      </div>
+    </form>
+
+    <div class="signin-switch">
+      Already have an account? <a class="link-btn" id="to-signin" href="signin.html">Sign in</a>
+    </div>
+  </div>
+</div>
+<script src="js/api.js"></script>
+<script>
+// Create account: POST /auth/register → save the token → signed in straight away.
+(function () {
+  // Already signed in as a student → nothing to do here.
+  if (Auth.token() && Auth.user() && Auth.user().role === 'student') {
+    location.replace(Auth.nextUrl('home.html'));
+    return;
+  }
+
+  // Keep ?next=… when switching to the sign-in page, so the student still lands where they wanted.
+  document.getElementById('to-signin').href = 'signin.html' + location.search;
+
+  var form = document.getElementById('signup-form');
+  var errorEl = document.getElementById('signup-error');
+  var button = document.getElementById('signup-btn');
+  var input = {
+    name: document.getElementById('su-name'),
+    student_id: document.getElementById('su-id'),
+    email: document.getElementById('su-email'),
+    program: document.getElementById('su-program'),
+    password: document.getElementById('su-password'),
+    confirm: document.getElementById('su-confirm')
+  };
+
+  /** Show a message under each field that has one; clear the others. */
+  function showErrors(errors) {
+    document.querySelectorAll('[data-error]').forEach(function (el) {
+      var message = (errors && errors[el.dataset.error]) || '';
+      el.textContent = message;
+      var box = input[el.dataset.error];
+      if (box) box.setAttribute('aria-invalid', message ? 'true' : 'false');
+    });
+  }
+
+  function showError(message) {
+    errorEl.textContent = message;
+    errorEl.hidden = !message;
+  }
+
+  /** Quick checks before calling the API (the API checks again: the page can't be trusted). */
+  function check(v) {
+    var errors = {};
+    if (v.name.length < 2) errors.name = 'Enter your full name.';
+    if (!/^\d{2}-\d{4,5}$/.test(v.student_id)) errors.student_id = 'Use the format on your ID, e.g. 24-10001.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errors.email = 'Enter a valid email address.';
+    if (v.password.length < 8) errors.password = 'Use at least 8 characters.';
+    if (v.confirm !== v.password) errors.confirm = 'The passwords don’t match.';
+    return errors;
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = {
+      name: input.name.value.trim(),
+      student_id: input.student_id.value.trim(),
+      email: input.email.value.trim(),
+      program: input.program.value.trim(),
+      password: input.password.value,
+      confirm: input.confirm.value
+    };
+    showError('');
+    var errors = check(v);
+    showErrors(errors);
+    var first = Object.keys(errors)[0];
+    if (first) {
+      input[first].focus();
+      return;
+    }
+
+    var body = { name: v.name, student_id: v.student_id, email: v.email, password: v.password };
+    if (v.program) body.program = v.program;
+
+    button.disabled = true;
+    button.textContent = 'Creating account…';
+    Api.post('/auth/register', body)
+      .then(function (res) {
+        // The API answers like a sign-in (token + user), so the student is signed in right away.
+        Auth.save(res.token, res.user);
+        location.replace(Auth.nextUrl('home.html'));
+      })
+      .catch(function (err) {
+        // 409: ID or email taken, 422: a field is wrong. Both come with a message per field.
+        showErrors(err.fields);
+        if (!Object.keys(err.fields || {}).length) showError(err.message);
+        button.disabled = false;
+        button.textContent = 'Create account';
+      });
+  });
+})();
+</script>
+</body>
+</html>

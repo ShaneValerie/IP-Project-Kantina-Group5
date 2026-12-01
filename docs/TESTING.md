@@ -377,7 +377,7 @@ To see a real email:
        ],
    ];
    ```
-4. Sign-up in the app isn't open yet, so create a student with your real email through the API (Swagger **POST /auth/register**, or curl):
+4. Create a student with your real email: on the sign-in page click **Create account**, or use the API (Swagger **POST /auth/register**, or curl):
    ```bash
    curl -s -X POST http://localhost:8000/api/auth/register -H "Content-Type: application/json" \
      -d '{"student_id":"24-12345","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
@@ -417,4 +417,3 @@ This drops and recreates the Kantina, ERP and CRM tables with the demo data. The
 
 - **Unpaid pay-at-counter orders never expire** ([#58](https://github.com/ShaneValerie/IP-Project-Kantina-Group5/issues/58)). Unpaid GCash orders are cancelled after 15 minutes.
 - **Payment is a demo.** The GCash step is simulated; PayMongo test mode is a stretch goal ([#27](https://github.com/ShaneValerie/IP-Project-Kantina-Group5/issues/27)).
-- **Sign-up in the app isn't open yet.** Use the demo accounts, or `POST /auth/register` (Part F).

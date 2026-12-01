@@ -115,6 +115,17 @@ check('wrong password is rejected (401)', $s === 401, "HTTP $s");
 check('no token → 401', $s === 401, "HTTP $s");
 [$s] = http('GET', "$K/seller/orders", null, bearer($student));
 check('student on the store console → 403', $s === 403, "HTTP $s");
+// Sign-up. Always the same test account, so running the test again doesn't add more users:
+// the first run creates it (201), later runs find it already there (409).
+$newStudent = ['student_id' => '99-00001', 'name' => 'Smoke Test Student', 'email' => 'smoke-signup@example.com', 'password' => 'smoke-test-123'];
+[$s, $b] = http('POST', "$K/auth/register", $newStudent);
+check('create account (201, or 409 if a previous run made it)', ($s === 201 && !empty($b['token'])) || $s === 409, "HTTP $s");
+[$s, $b] = http('POST', "$K/auth/login", ['login' => $newStudent['student_id'], 'password' => $newStudent['password']]);
+check('the new account can sign in', $s === 200 && ($b['user']['student_id'] ?? '') === '99-00001', "HTTP $s");
+[$s, $b] = http('POST', "$K/auth/register", ['email' => 'another@example.com'] + $newStudent);
+check('same student ID again → 409, with the field named', $s === 409 && isset($b['error']['fields']['student_id']), "HTTP $s");
+[$s, $b] = http('POST', "$K/auth/register", ['student_id' => '2410001', 'password' => 'short'] + $newStudent);
+check('bad student ID and short password → 422', $s === 422 && isset($b['error']['fields']['student_id'], $b['error']['fields']['password']), "HTTP $s");
 if (!$student || !$staff1 || !$staff2 || !$student2) {
     exit("\nCannot continue without sign-in. Did you import the demo data (php database/install.php)?\n");
 }
