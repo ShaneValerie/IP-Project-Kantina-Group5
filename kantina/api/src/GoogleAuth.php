@@ -97,14 +97,13 @@ final class GoogleAuth
         // 4. Second step: create the student account, then sign in.
         $d = Validator::check($body, [
             'student_id' => 'required|string|regex:/^\d{8}$/',
-            'program' => 'string|max:60',
         ]);
         if (Db::value('SELECT 1 FROM users WHERE student_id = ?', [$d['student_id']])) {
             throw new HttpError(409, 'account_exists', 'This student ID already has an account.', [
                 'student_id' => 'This student ID already has an account. Sign in with your password, or use the Google account you signed up with.',
             ]);
         }
-        $user = self::createStudent($d['student_id'], $email, $google, $d['program'] ?? null);
+        $user = self::createStudent($d['student_id'], $email, $google);
         return [['token' => Auth::token($user), 'user' => Auth::format($user), 'created' => true], 201];
     }
 
@@ -115,7 +114,7 @@ final class GoogleAuth
     }
 
     /** Save a new student who signs in with Google (no password). */
-    private static function createStudent(string $studentId, string $email, array $google, ?string $program): array
+    private static function createStudent(string $studentId, string $email, array $google): array
     {
         $name = trim((string) ($google['name'] ?? ''));
         try {
@@ -124,7 +123,6 @@ final class GoogleAuth
                 'student_id' => $studentId,
                 'email' => $email,
                 'name' => $name !== '' ? mb_substr($name, 0, 120) : strstr($email, '@', true),
-                'program' => $program,
                 // No password: this student signs in with Google. A random hash that nobody knows
                 // keeps the column filled and makes password sign-in impossible for this account.
                 'password_hash' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),

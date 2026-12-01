@@ -76,8 +76,6 @@ components:
         initials: { type: string, example: AR }
         student_id: { type: string, example: 21-0942 }
         email: { type: string, example: ana.reyes@example.com }
-        program: { type: string, example: BS CS }
-        grad_year: { type: integer, example: 2027 }
         notify_ready: { type: boolean }
         account: { type: string, description: staff only, example: stall-01 }
         stall: { type: object, description: staff only, properties: { id: { type: string }, name: { type: string } } }
@@ -357,8 +355,6 @@ paths:
                 name: { type: string, example: Juan Dela Cruz }
                 email: { type: string, example: juan@example.com }
                 password: { type: string, minLength: 8 }
-                program: { type: string, example: BS IT }
-                grad_year: { type: integer, example: 2028 }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
         '409': { $ref: '#/components/responses/Error' }
@@ -393,7 +389,6 @@ paths:
               properties:
                 credential: { type: string, description: The ID token from Google's button }
                 student_id: { type: string, example: '24101234', pattern: '^[0-9]{8}$', description: 'Only on the second step, for a new student (8 digits)' }
-                program: { type: string, example: BS IT }
       responses:
         '200': { description: 'Signed in (token + user), or { needs_student_id: true, profile } for a new student' }
         '201': { description: Account created and signed in, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
@@ -635,7 +630,7 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: { type: object, properties: { name: { type: string }, email: { type: string }, notify_ready: { type: boolean }, program: { type: string, maxLength: 60, nullable: true, example: BS Information Technology, description: 'Course; "" or null clears it' }, grad_year: { type: integer, minimum: 2020, maximum: 2040, nullable: true, example: 2027 } } }
+            schema: { type: object, properties: { name: { type: string }, email: { type: string }, notify_ready: { type: boolean } } }
       responses:
         '200': { description: OK }
   /feedback:

@@ -38,10 +38,7 @@ final class Profile
             'name' => 'string|min:2|max:120',
             'email' => 'email|max:120',
             'notify_ready' => 'bool',
-            'program' => 'string|max:60',
-            'grad_year' => 'int|min:2020|max:2040',
         ]);
-        $body = $req->body();
         $sets = [];
         $params = [];
         if (isset($d['name'])) {
@@ -59,16 +56,6 @@ final class Profile
         if (array_key_exists('notify_ready', $d)) {
             $sets[] = 'notify_ready = ?';
             $params[] = $d['notify_ready'] ? 1 : 0;
-        }
-        // Course and graduation year: optional. Sending "" or null clears them
-        // (the Validator skips empty values, so look at the raw body for that).
-        foreach (['program', 'grad_year'] as $field) {
-            if (array_key_exists($field, $d)) {
-                $sets[] = "$field = ?";
-                $params[] = $d[$field];
-            } elseif (array_key_exists($field, $body) && ($body[$field] === null || trim((string) $body[$field]) === '')) {
-                $sets[] = "$field = NULL";
-            }
         }
         if ($sets) {
             $params[] = $req->user['id'];
