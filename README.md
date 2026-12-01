@@ -96,6 +96,8 @@ Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 u
 | **API reference** (every endpoint with example responses) | [`docs/API.md`](docs/API.md) |
 | **Interactive API docs** (Swagger UI, try requests) | `kantina/api/docs/` on any running server |
 | **Architecture**: system map, integration flows, tech stack | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| **Testing guide**: run it, automated test, page-by-page walkthroughs, failure tests | [`docs/TESTING.md`](docs/TESTING.md) |
+| **Deployment guide**: step by step on the school server (dcism.org) | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
 ---
 
@@ -106,15 +108,19 @@ Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 u
 php tests/smoke.php                    # dev.sh ports 8000 / 8001 / 8002
 php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://localhost/IP-Project-Kantina-Group5/erp http://localhost/IP-Project-Kantina-Group5/crm
 ```
-It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations, ERP analytics and the CRM's API key check (55 checks).
+It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations, ERP analytics, CRM loyalty points and feedback tickets, and the CRM's API key check (66 checks).
 
 **Integrations status page**: `kantina/admin/integrations.html` (sign in with a staff account). It shows ERP (and CRM) health, the outbox with *Retry now*, received webhooks, emails, and *Sync from ERP now*.
 
-**Manual "ERP offline" check**: stop the ERP (or rename `erp/api/index.php`), place an order (it still succeeds), start the ERP again, and press *Retry now*. The sales order appears in the ERP ledger.
+**Manual "ERP offline" check**: take the ERP offline, place an order (it still succeeds), bring the ERP back, and press *Retry now*. The sales order appears in the ERP ledger. See [`docs/TESTING.md`](docs/TESTING.md) → D1 for how to do it on XAMPP and with `dev.sh` (renaming `erp/api/index.php` doesn't work: the ERP then answers 404, which Kantina treats as the order being refused).
+
+Full manual test plan (every page, the ERP and CRM admin, failure cases): [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
 ## Deployment (school server)
+
+**Full step-by-step guide for the school server (dcism.org), including updates and troubleshooting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).** The summary below is for any PHP host.
 
 Each app is self-contained, so the cleanest layout is **one subdomain per system**:
 
@@ -129,7 +135,7 @@ Only one subdomain? Upload the three folders side by side (`/kantina`, `/erp`, `
 1. **Create the databases** in the hosting panel and import, with phpMyAdmin → *Import*:
    `database/kantina.sql`, `database/kantina_erp.sql`, `database/kantina_crm.sql`.
    (Large file? `kantina_erp.sql` is about 650 KB. If the upload limit is lower, ask for it to be raised or import it from a terminal.)
-2. **Generate the config files** on your laptop. The keys and secrets have to match across the three apps:
+2. **Generate the config files** on the server, or in a *separate* clone on your laptop (not your XAMPP working copy, or your local setup will point at the live server). The keys and secrets have to match across the three apps:
    ```bash
    php tools/make-config.php \
      --kantina-url=https://kantina.<domain> --erp-url=https://kantina-erp.<domain> --crm-url=https://kantina-crm.<domain> \
@@ -138,7 +144,7 @@ Only one subdomain? Upload the three folders side by side (`/kantina`, `/erp`, `
    This writes `config.local.php` into `kantina/`, `erp/` and `crm/`. Add `--brevo-key=… --from-email=…` to send real emails.
 3. **Upload** each folder's contents, including the hidden `.htaccess` files and `config.local.php`.
 4. **Check** `…/api/health` on Kantina and `…/api/v1/health` on the ERP and CRM. Each should say `"ok": true`.
-5. **Smoke test** from a laptop: `php tests/smoke.php https://kantina.<domain> https://kantina-erp.<domain> https://kantina-crm.<domain>`
+5. **Smoke test**, run from the copy that holds those `config.local.php` files (the test reads the live keys from them): `php tests/smoke.php https://kantina.<domain> https://kantina-erp.<domain> https://kantina-crm.<domain>`
 
 ---
 
