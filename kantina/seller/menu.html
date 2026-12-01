@@ -47,7 +47,7 @@
       </div>
 
       <p class="list-footnote">Toggling off hides the item from students immediately.</p>
-      <p class="list-footnote">Prices and stock are saved to Kantina ERP; names and descriptions to Kantina.</p>
+      <p class="list-footnote">Stock changes are recorded in the stock history the canteen admin sees.</p>
     </main>
 
   </div>
@@ -279,7 +279,7 @@
     if (e.key === "Escape" && !backdrop.hidden) closeModal();
   });
 
-  /** "85.50" → 85.5, "85.555" → 85.56, "" or "abc" → 0. Rounded to centavos (the ERP stores 2 decimals). */
+  /** "85.50" → 85.5, "85.555" → 85.56, "" or "abc" → 0. Rounded to centavos (prices are stored with 2 decimals). */
   function toPesos(text) {
     const n = parseFloat(text);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
@@ -297,7 +297,7 @@
     };
   }
 
-  /** For edits, send only what changed, so an unchanged name or price doesn't call the ERP. */
+  /** For edits, send only what changed, so an unchanged stock count isn't recorded as a new count. */
   function changedFields(item, values) {
     const changes = {};
     if (values.name !== item.name) changes.name = values.name;
@@ -335,9 +335,7 @@
       }
       closeModal();
     } catch (err) {
-      // 502: the ERP is down. The message says what was and wasn't saved.
       showToast(err.message);
-      if (err.status === 502) closeModal();
     } finally {
       saveBtn.disabled = false;
       load();
