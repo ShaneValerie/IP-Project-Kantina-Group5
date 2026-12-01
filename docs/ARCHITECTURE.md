@@ -184,6 +184,8 @@ Without a Client ID in the config, the Google button is simply hidden.
 
 The receipt, tracking, reservation and student ID pages show a real QR code for their reference (`CHK-…`, `KTN-…`, `RSV-…`, the student ID). The page calls `GET /qr?data=…`; Kantina asks the QR code API (`api.qrserver.com`) for an SVG **once**, stores it in `kv_store`, and serves later requests from that copy. If the API is down, the pages show the reference as text.
 
+**Scan to claim (#112):** order and checkout QR codes contain a link to `seller/scan.html?ref=…`. The stall scans the student's code with a phone, signs in to the store console if needed (it returns to the scan page), and sees **only its own part** of the order with the next button (e.g. "Paid ₱80 and picked up"). The page finds the order in `GET /seller/orders` by `ref` or `checkout_ref`. A phone can't open `localhost`, so real phone scans work on the live site.
+
 ---
 
 ## 3. Middleware and cross-cutting concerns

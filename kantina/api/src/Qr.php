@@ -2,7 +2,11 @@
 /**
  * QR codes for pickup, check-in and the student ID card (external API: goQR.me, api.qrserver.com).
  *
- *   GET /qr?data=KTN-90214   → { data, image: "data:image/svg+xml;base64,…", cached }
+ *   GET /qr?data=KTN-90214   → { data, content, image: "data:image/svg+xml;base64,…", cached }
+ *
+ * Order and checkout refs (KTN-…, CHK-…) become a LINK to the store console's scan page (#112):
+ * the stall scans the student's QR with a phone and lands on that order, ready to hand it over.
+ * Student IDs and reservations (RSV-…) stay plain text (there's no check-in page yet).
  *
  * Kantina asks the QR API to draw the code once, then keeps the picture in kv_store,
  * so the same order/reservation/ID never calls the API twice (faster, and it still
@@ -26,15 +30,16 @@ final class Qr
             'data' => 'required|string|max:40|regex:/^[A-Za-z0-9-]+$/',
         ]);
         $data = $d['data'];
-        $key = 'qr:' . sha1($data);
+        $content = self::content($data);
+        $key = 'qr:' . sha1($content);   // the cache follows what's inside the QR (a new site address → new codes)
 
         $cached = Support::kvGet($key);
         if (is_string($cached) && $cached !== '') {
-            return ['data' => $data, 'image' => $cached, 'cached' => true];
+            return ['data' => $data, 'content' => $content, 'image' => $cached, 'cached' => true];
         }
 
         $url = Config::get('qr.api_url', self::DEFAULT_API) . '?' . http_build_query([
-            'data' => $data,
+            'data' => $content,
             'size' => '240x240',
             'format' => 'svg',   // sharp at any size, and small
             'ecc' => 'M',        // error correction: still scans if ~15% is smudged
@@ -48,6 +53,15 @@ final class Qr
         // A data: URL inside <img> can't run scripts, so the SVG from outside is safe to show.
         $image = 'data:image/svg+xml;base64,' . base64_encode($res['raw']);
         Support::kvSet($key, $image);
-        return ['data' => $data, 'image' => $image, 'cached' => false];
+        return ['data' => $data, 'content' => $content, 'image' => $image, 'cached' => false];
+    }
+
+    /** What goes inside the QR: a scan-to-claim link for orders/checkouts, plain text otherwise. */
+    public static function content(string $data): string
+    {
+        if (preg_match('/^(KTN|CHK)-\d+$/', $data)) {
+            return Config::url('kantina') . '/seller/scan.html?ref=' . rawurlencode($data);
+        }
+        return $data;
     }
 }

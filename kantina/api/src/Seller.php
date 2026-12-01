@@ -86,6 +86,7 @@ final class Seller
         return [
             'id' => (int) $o['id'],
             'ref' => $o['ref'],
+            'checkout_ref' => $o['checkout_ref'],   // #112: a receipt QR holds the checkout ref (all stalls of one tray)
             'status' => $o['status'],
             'customer' => Support::shortName($o['customer_name']),
             'items_text' => Orders::itemsText($items),

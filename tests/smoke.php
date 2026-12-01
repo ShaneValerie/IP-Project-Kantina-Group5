@@ -571,6 +571,12 @@ check('QR refuses odd text (422)', $s === 422, "HTTP $s");
 check('QR code made by the QR API', $s === 200 && str_starts_with($b['image'] ?? '', 'data:image/svg+xml;base64,'), ($b['error']['message'] ?? '') . " HTTP $s");
 [$s, $b] = http('GET', "$K/qr?data=KTN-SMOKE", null, bearer($student));
 check('the same QR again comes from Kantina\'s copy', $s === 200 && ($b['cached'] ?? false) === true, "HTTP $s");
+[$s, $b] = http('GET', "$K/qr?data=KTN-99999", null, bearer($student));
+check('an order QR holds the store console scan link (#112)', $s === 200 && str_ends_with($b['content'] ?? '', '/seller/scan.html?ref=KTN-99999'), $b['content'] ?? "HTTP $s");
+[$s, $b] = http('GET', "$K/qr?data=21-0942", null, bearer($student));
+check('a student ID QR stays plain text', $s === 200 && ($b['content'] ?? '') === '21-0942', $b['content'] ?? "HTTP $s");
+[$s, $b] = http('GET', "$K/seller/orders", null, bearer($staff1));
+check('board orders include checkout_ref (for receipt QR scans)', $s === 200 && (!($b['orders'] ?? []) || isset($b['orders'][0]['checkout_ref'])), "HTTP $s");
 
 // ------------------------------------------------------------------ analytics + status
 section('Analytics & integration status');
