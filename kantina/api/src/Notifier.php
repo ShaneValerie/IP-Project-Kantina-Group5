@@ -85,6 +85,23 @@ final class Notifier
         self::send((int) $u['id'], 'reservation_confirmed', $u['email'], $u['name'], 'Table ' . $r['table_code'] . ' reserved · ' . Support::dayLabel($r['res_date']) . ' ' . hm($r['start_time']), self::layout('Table reserved', $html));
     }
 
+    /** Sent about 30 minutes before the table time (see Reservations::sendReminders). */
+    public static function reservationReminder(array $r): void
+    {
+        $u = Db::one('SELECT id, name, email FROM users WHERE id = ?', [$r['user_id']]);
+        if (!$u || !$u['email']) {
+            return;
+        }
+        $start = hm($r['start_time']);
+        $hold = Support::addMinutes($start, (int) Config::get('reservations.grace_minutes', 10));
+        $html = '<p>Hi ' . self::e(explode(' ', $u['name'])[0]) . ', your table is coming up.</p>'
+            . '<p><strong>Table:</strong> ' . self::e($r['table_code']) . '<br><strong>When:</strong> ' . self::e(Support::dayLabel($r['res_date']) . ' · ' . $start . ' – ' . hm($r['end_time']))
+            . '<br><strong>Where:</strong> Lawrence Bunzel Canteen</p>'
+            . '<p>Check in from the Kantina app when you get there. We hold the table until <strong>' . self::e(Support::clockAmPm($hold)) . '</strong>, then it is released for other students.</p>'
+            . '<p style="color:#5D6E64;font-size:13px">Can\'t make it? Cancel it in the app so someone else can use it. Reference ' . self::e($r['ref']) . '.</p>';
+        self::send((int) $u['id'], 'reservation_reminder', $u['email'], $u['name'], 'Reminder: table ' . $r['table_code'] . ' at ' . Support::clockAmPm($start), self::layout('Your table is coming up', $html));
+    }
+
     // ------------------------------------------------------------------ sending
     private static function send(?int $userId, string $kind, string $to, string $name, string $subject, string $html): void
     {

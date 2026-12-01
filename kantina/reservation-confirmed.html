@@ -150,13 +150,19 @@
 
   const cancelBtn = document.getElementById('rc-cancel');
   cancelBtn.addEventListener('click', () => {
-    if (!confirm('Cancel this reservation?')) return;
+    // Food already ordered for this table isn't cancelled with it: it becomes takeout at the same pickup time.
+    const orders = (current && current.orders) || [];
+    const question = orders.length
+      ? 'Cancel this reservation?\n\nYour food ' + (orders.length > 1 ? 'orders ' : 'order ') + orders.join(', ')
+        + (orders.length > 1 ? ' will not be cancelled. They change' : ' will not be cancelled. It changes') + ' to takeout, with the same pickup time.'
+      : 'Cancel this reservation?';
+    if (!confirm(question)) return;
     cancelBtn.disabled = true;
     Api.del('/reservations/' + encodeURIComponent(ref))
       .then(res => {
         if (Cart.prefs().reservation_ref === ref) Cart.setPrefs({ reservation_ref: null });
         render(res.reservation);
-        showToast('Reservation cancelled');
+        showToast((res.orders_now_takeout || []).length ? 'Reservation cancelled \u2014 your food is now takeout' : 'Reservation cancelled');
       })
       .catch(err => showToast(err.message))
       .finally(() => { cancelBtn.disabled = false; });

@@ -117,7 +117,7 @@ This starts Kantina on :8000, the ERP on :8001 and the CRM on :8002 with PHP's b
 
 ## Part B — Automated end-to-end test
 
-`tests/smoke.php` places real orders through all three systems and checks 86 things, including the failure cases. All three apps must be running.
+`tests/smoke.php` places real orders through all three systems and checks 105 things, including the failure cases. All three apps must be running.
 
 **XAMPP (Windows or Mac):**
 ```bash
@@ -130,7 +130,7 @@ php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://lo
 php tests/smoke.php
 ```
 
-**A pass ends with:** `86 passed` (no red line before it).
+**A pass ends with:** `105 passed` (no red line before it).
 
 What it checks, section by section:
 
@@ -144,10 +144,11 @@ What it checks, section by section:
 | CRM: history | The CRM recorded the completed order |
 | Cancelling | Cancelling puts the stock back in the ERP |
 | Stock checks | An ERP stock change reaches Kantina by webhook; ordering more than the stock → 409 sold out |
-| Payments after cancellations | Paying after a partial cancel charges only what's left; cancelling a paid order flags a refund |
+| Payments after cancellations | Paying after a partial cancel charges only what's left; cancelling a paid order flags a refund, with the ₱5 fee when it was the last order of the checkout |
+| Refunds | Cancelling one of two paid orders refunds only that order; the stall sees it under refunds due, marks it refunded with a note, and the student sees "Refunded"; another stall can't mark it (404), a student can't see the list (403), marking twice → 409; a paid counter order cancelled by the stall refunds the food price only |
 | Store console menu editing | Description saved in Kantina, price saved in the ERP; another stall can't edit it |
 | ERP webhooks | A signed webhook is accepted, the same one again is ignored, a forged one → 401 |
-| Reservations | Booking works; the same table and time for someone else → 409; it shows on the store console map |
+| Reservations | Booking works; 1 person on a 6-seat table → 409; the same table and time for someone else → 409; it shows on the store console map; food for the table with a pickup far from the table time → 409, close to it → accepted; a third table on the same day → 409; cancelling the table turns its food order into takeout |
 | CRM: feedback | Feedback becomes a CRM ticket; the CRM's reply and point changes come back by webhook |
 | Analytics & integration status | Analytics come from the ERP; the status page sees the ERP and CRM online |
 
@@ -156,7 +157,7 @@ What it checks, section by section:
 | Message | Cause and fix |
 |---|---|
 | `Cannot continue without sign-in` | The demo data isn't installed. Run `php database/install.php` |
-| `Table '…' doesn't exist` | Your database is older than the code. Re-run the installer |
+| `Table '…' doesn't exist` or `Unknown column '…'` | Your database is older than the code. Re-run the installer (or, to keep your data, import the matching file in `database/upgrades/`) |
 | `is up` fails / `Connection refused` | That app isn't running: Apache stopped, or the URL/folder name is wrong |
 | `a pickup slot is available` fails | Rare: every slot for the rest of the day is full. Re-run the installer |
 | Anything else | Copy the whole output and post it in the group chat or as a GitHub issue |
@@ -190,6 +191,10 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 15 | Open **Orders**: check **Active** and **History** | Your orders are in the right tab |
 | 16 | Reservations: pick a date, time and party size, then **Pick a table** on the map | The confirmation page shows the table, date and time |
 | 17 | Do C2 step 9 (the store console sees it), then open **Your reservations** and **Cancel** it | It's marked cancelled, and the slot is free again on the store console map |
+| 17a | Reserve a table again, press **Add food to this table**, and at checkout pick a pickup time an hour or more after the table time | Refused: "Your table … is at …, so pick up your food between … and …". Pick a time inside that window: accepted |
+| 17b | Open **Your reservations** and **Cancel** that table | The confirmation says the food order won't be cancelled and becomes takeout. After cancelling, the reservation shows Cancelled, the order is still under **Orders → Active**, and on the store console board it no longer shows a table |
+| 17c | Reserve: set the party size to **1** and look at a 6-seat table on the map | It says "6 seats · for 3+ people" and can't be picked |
+| 17d | Reserve a third table for the same day | Refused: you can reserve up to 2 tables a day |
 | 18 | Open **Profile** | Your name, student ID, order and reservation counts |
 | 19 | Open **Help and feedback**. Choose **Problem with an order**, pick an order, write a message, **Send feedback** | Your feedback appears in the list with a ticket number |
 | 20 | Sign out | Back to the sign-in page |
@@ -209,6 +214,8 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 9 | Pick the date of the reservation from C1 step 16 | Its table and time show as reserved (the page refreshes every 15 seconds) |
 | 10 | Open **Analytics**. Switch **7 days** / **30 days** | Revenue by day, top items and peak hours, with numbers from the ERP |
 | 11 | Sign in as `stall-02` and look at the orders board | You only see Kape Kanto's orders, never Lola's Silog's |
+| 12 | Back as `stall-01`: in the student app (Browser 1), pay for a Lola's Silog order with GCash, then **Cancel order** before the stall starts it. Open **Refunds** in the store console | It's under **To refund** with the amount (₱5 service fee included if it was the only order of that checkout) |
+| 13 | Type a note (e.g. "GCash ref 1234") and press **Mark refunded**, then confirm | It moves to **Refunded in the last 30 days**. The student's order shows "refunded" in **Orders → History**, and its tracking page shows a **Refunded** step |
 
 ### C3. ERP admin (signed in as `admin`)
 
@@ -287,6 +294,17 @@ Same as D1, but with the CRM: `'urls' => ['crm' => 'http://localhost:9']` (XAMPP
 3. Put 1 Longsilog in the tray. In the ERP admin, set its stock to **0**. Check out.
 
 **Expect:** the checkout is refused with a "sold out" message, and nothing is charged. Put the stock back afterwards.
+
+### D3b. Unpaid GCash order expires on the tracking page
+
+1. Place a GCash order, and on the demo GCash page don't pay. Open its tracking page from **Orders**.
+2. Wait 15 minutes with the tracking page open (or, to skip the wait, in phpMyAdmin set that checkout's `created_at` 16 minutes back).
+
+**Expect:** within 5 seconds of the 15 minutes passing, the page says **Order cancelled** · "Payment was not completed within 15 minutes", without opening another page.
+
+### D3c. Table reminder email
+
+Book a table more than 30 minutes ahead. About 30 minutes before the table time, open the reservations page (or keep the store console's orders board open). **Expect:** a "Reminder: table … at …" email on the Integrations page → **Emails** (sent if Brevo is set up, otherwise logged). It's sent once, and not for tables booked less than 30 minutes ahead.
 
 ### D4. Two students, one table
 
@@ -430,7 +448,7 @@ This drops and recreates the Kantina, ERP and CRM tables with the demo data. The
 | `Could not connect to MySQL` | Start MySQL in XAMPP. Different port? `--port=3307` (Part A7) |
 | MySQL won't start in XAMPP (port 3306 busy) | Another MySQL is running. Stop it, or change XAMPP's port and follow A7 |
 | Health check says `"db": false` or a database error | Wrong DB settings for that app → `config.local.php` in that app's folder (A7) |
-| `Table '…' doesn't exist` | Database is older than the code → re-run the installer |
+| `Table '…' doesn't exist` or `Unknown column '…'` (e.g. `refund_amount`, `reminded_at`) | Database is older than the code → re-run the installer, or import the matching file in `database/upgrades/` to keep your data |
 | `/api/health` gives **404** on XAMPP | The project isn't in `htdocs`, the folder name in the URL is wrong, or `.htaccess` files are missing (they're hidden files; re-clone) |
 | Integrations page shows the ERP or CRM **offline** | That app isn't reachable: check its health URL. A leftover `urls` line in `kantina/config.local.php` from Part D? Remove it |
 | Signed out of the student app after using the store console | Expected: one Kantina login per browser. Use two browsers (A6) |
@@ -440,5 +458,6 @@ This drops and recreates the Kantina, ERP and CRM tables with the demo data. The
 
 ## Known issues
 
+- **Check-in is a button in the app.** It opens 15 minutes before the table time and can't prove the student is really at the table (no table code or QR scan).
 - **Unpaid pay-at-counter orders never expire** ([#58](https://github.com/ShaneValerie/IP-Project-Kantina-Group5/issues/58)). Unpaid GCash orders are cancelled after 15 minutes.
 - **Payment is a demo.** The GCash step is simulated; PayMongo test mode is a stretch goal ([#27](https://github.com/ShaneValerie/IP-Project-Kantina-Group5/issues/27)).
