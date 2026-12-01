@@ -10,20 +10,41 @@
  *     --crm-url=https://kantina-crm.example.edu.ph \
  *     --db-host=localhost --db-user=myuser --db-pass=mypass \
  *     [--kantina-db=kantina --erp-db=kantina_erp --crm-db=kantina_crm | --single-db=mydb] \
- *     [--brevo-key=xkeysib-... --from-email=you@example.com] [--force]
+ *     [--brevo-key=xkeysib-... --from-email=you@example.com] \
+ *     [--google-client-id=1234-abc.apps.googleusercontent.com --google-domain=usc.edu.ph] [--force]
+ *
+ * --google-client-id turns on "Sign in with Google" (see docs/TESTING.md Part F2).
+ * --google-domain accepts only Google accounts from that school domain (leave it out = any account).
  *
  * One subdomain with folders? Use --kantina-url=https://x.edu.ph/kantina etc.
  */
 if (PHP_SAPI !== 'cli') {
     exit("Run from the command line.\n");
 }
-$o = getopt('', ['kantina-url:', 'erp-url:', 'crm-url:', 'db-host:', 'db-port:', 'db-user:', 'db-pass::', 'kantina-db:', 'erp-db:', 'crm-db:', 'single-db:', 'brevo-key:', 'from-email:', 'force', 'debug']);
+$o = getopt('', ['kantina-url:', 'erp-url:', 'crm-url:', 'db-host:', 'db-port:', 'db-user:', 'db-pass::', 'kantina-db:', 'erp-db:', 'crm-db:', 'single-db:', 'brevo-key:', 'from-email:', 'google-client-id:', 'google-domain:', 'force', 'debug']);
 foreach (['kantina-url', 'erp-url', 'crm-url', 'db-user'] as $required) {
     if (empty($o[$required])) {
         fwrite(STDERR, "Missing --$required (see the comment at the top of this file).\n");
         exit(1);
     }
 }
+// Google: catch the usual copy-paste mistakes before they reach the server
+// (e.g. the ".apps.googleusercontent.com" ending pasted twice).
+$googleId = trim((string) ($o['google-client-id'] ?? ''));
+if ($googleId !== '' && !preg_match('/^[\w-]+\.apps\.googleusercontent\.com$/', $googleId)) {
+    fwrite(STDERR, "--google-client-id doesn't look like a Google Client ID (it should end with one \".apps.googleusercontent.com\").\n");
+    exit(1);
+}
+$googleDomain = strtolower(ltrim(trim((string) ($o['google-domain'] ?? '')), '@'));
+if ($googleDomain !== '' && !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $googleDomain)) {
+    fwrite(STDERR, "--google-domain should look like usc.edu.ph (no @, no https://).\n");
+    exit(1);
+}
+if ($googleDomain !== '' && $googleId === '') {
+    fwrite(STDERR, "--google-domain needs --google-client-id too.\n");
+    exit(1);
+}
+
 $root = dirname(__DIR__);
 $secret = fn() => bin2hex(random_bytes(24));
 $s = [
@@ -61,6 +82,10 @@ $configs = [
             'from_email' => $o['from-email'] ?? '',
             'from_name' => 'Kantina',
         ],
+        'google' => [
+            'client_id' => $googleId,           // '' = the Google button stays hidden
+            'allowed_domain' => $googleDomain,  // '' = any Google account
+        ],
     ],
     'erp' => [
         'debug' => $debug,
@@ -90,3 +115,6 @@ foreach ($configs as $app => $config) {
 }
 echo "\nUpload each app folder together with its config.local.php.\n";
 echo "The ERP and CRM keys/secrets in the three files match each other — don't edit just one of them.\n";
+echo $googleId !== ''
+    ? "Sign in with Google: on" . ($googleDomain !== '' ? " (only @$googleDomain accounts)" : '') . ". Add {$urls['kantina']} to the Client ID's Authorized JavaScript origins.\n"
+    : "Sign in with Google: off (add --google-client-id=… to turn it on).\n";
