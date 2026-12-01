@@ -50,7 +50,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
 | GET | `/feedback` | My feedback, with the canteen's status and reply | Student |
 | GET | `/seller/orders` | Orders board for the staff member's stall | Staff |
-| PATCH | `/seller/orders/{id}/status` | Move an order: paid → preparing → ready → completed (or cancelled) | Staff |
+| PATCH | `/seller/orders/{id}/status` | Move an order: (paid →) preparing → ready → completed, or cancelled / not picked up | Staff |
 | GET | `/seller/menu` | The stall's menu with price and stock | Staff |
 | POST | `/seller/menu` | Add an item (created in the ERP, described in Kantina) | Staff |
 | PATCH | `/seller/menu/{sku}` | Edit price/stock/availability (ERP) or name/description/section (Kantina) | Staff |
@@ -337,14 +337,15 @@ Errors:
     "status": "preparing", "status_label": "Preparing", "progress": { "step": 3, "total": 5 },
     "pickup_date": "2026-11-28", "pickup_day": "Today", "pickup_time": "12:00", "table": "T-12",
     "total": 100, "items_count": 1, "items_text": "1× Tapsilog", "payment_method": "gcash",
-    "placed_at": "2026-11-28T11:04:00+08:00" } ] }
+    "placed_at": "2026-11-28T11:04:00+08:00", "pay_at_pickup": false,
+    "refund_due": false, "refund": null } ] }
 ```
 `status`:
 - GCash: `pending` → `paid` → `preparing` → `ready` → `completed`
 - Counter: `pending` → `preparing` → `ready` → `completed` (paid at that moment)
-- `cancelled` (from `pending`, `paid` or `preparing`), or `unclaimed`: the food was ready but never picked up. A stall can close it 30 minutes after the pickup time, and anything still ready at the end of the pickup day closes by itself. No refund (the food was made), no loyalty points.
+- `cancelled` (by the stall from `pending`, `paid` or `preparing`; by the student from `pending` or `paid`; or at any point before pickup if the ERP refuses the order later), or `unclaimed`: the food was ready but never picked up. A stall can close it 30 minutes after the pickup time, and anything still ready at the end of the pickup day closes by itself. No refund (the food was made), no loyalty points. If the student turns up later that day, the stall can still complete it (`unclaimed → completed`, pickup day only).
 
-Counter orders have `pay_at_pickup: true` until they are paid, and their `progress.total` is 4 (placed, preparing, ready, paid and picked up) instead of 5. When the stall cancels an order, or it is cancelled because the payment expired or the ERP ran out of stock, the student gets an email with the reason and the refund if one is owed (not when they cancel it themselves).
+Counter orders have `pay_at_pickup: true` until they are paid, and their `progress.total` is 4 (placed, preparing, ready, paid and picked up) instead of 5. When the stall cancels an order, the 15-minute GCash payment window runs out, or the ERP refuses the order after it was placed (it was offline at the time), the student gets an email with the reason and the refund if one is owed. No email when they cancel it themselves, or when the order is refused while they are placing it (they see the error right away).
 
 **Refunds.** When an order is cancelled after it was paid (by the student, the stall, or because the ERP ran out of stock), it gets a `refund`:
 ```json
@@ -360,6 +361,7 @@ Counter orders have `pay_at_pickup: true` until they are paid, and their `progre
 
 ### `GET /orders/{ref}` (tracking page, poll every 5 s)
 An unpaid GCash order whose 15 minutes have passed is cancelled first, so the tracking page shows it as cancelled on its next refresh (`GET /checkouts/{ref}` does the same).
+Counter orders not paid yet: placed → preparing → ready → **Paid and picked up** (`progress.total` 4). If the stall took the cash first (old Accept), the timeline has a separate "Paid at the counter" step and `progress.total` is 5. A not-picked-up order ends with an `unclaimed` step ("Not picked up").
 Order summary plus:
 ```json
 { "headline": "Your food is cooking", "eta_text": "Ready in about 6 minutes", "counter": "Counter 2",

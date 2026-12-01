@@ -270,7 +270,7 @@ final class Orders
         // The service fee is charged online only: counter orders are paid to each stall when picked up (#82).
         $fee = $d['payment_method'] === 'counter' ? 0.0 : money(Config::get('service_fee', 5));
         $refs = [];
-        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, &$refs) {
+        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, $stallRows, $qtyByStall, &$refs) {
             if ($reservation) {
                 // Lock the table booking (same order as cancelling it: reservation, then checkouts),
                 // so it can't be cancelled between the check above and saving this order.
@@ -279,6 +279,12 @@ final class Orders
                     throw new HttpError(409, 'reservation_mismatch', 'Your table reservation is no longer active. Remove the table to order for takeout.');
                 }
             }
+            // Lock the stalls of this order and check the pickup slot again, so two orders sent at the
+            // same moment can't both squeeze into the last room of a slot (orders for a stall go one by one).
+            $ids = array_keys($stallRows);
+            sort($ids);
+            Db::all('SELECT id FROM stalls WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id FOR UPDATE', $ids);
+            self::assertSlot($date, $d['pickup_time'], $stallRows, $qtyByStall);
             $checkoutId = Db::insert('checkouts', [
                 'user_id' => $user['id'],
                 'payment_method' => $d['payment_method'],
@@ -411,7 +417,10 @@ final class Orders
 
         switch ($outcome) {
             case 'expired':
-                self::cancelCheckout($id, 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+                $ids = self::cancelCheckout($id, 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+                if ($ids && class_exists('Notifier')) {
+                    Notifier::ordersCancelled($ids);
+                }
                 throw new HttpError(409, 'payment_expired', 'The payment window closed after ' . self::UNPAID_EXPIRY_MINUTES . ' minutes, so this order was cancelled and nothing was charged. Please order again.');
             case 'cancelled':
             case 'nothing_to_pay':
@@ -431,9 +440,11 @@ final class Orders
     {
         $order = self::own($req, $req->params['ref']);
         if (!in_array($order['status'], ['pending', 'paid'], true)) {
-            throw new HttpError(409, 'cannot_cancel', $order['status'] === 'cancelled'
-                ? 'This order is already cancelled.'
-                : 'The stall has already started your order, so it can no longer be cancelled.');
+            throw new HttpError(409, 'cannot_cancel', [
+                'cancelled' => 'This order is already cancelled.',
+                'completed' => 'This order was already picked up.',
+                'unclaimed' => 'This order was closed because it was not picked up.',
+            ][$order['status']] ?? 'The stall has already started your order, so it can no longer be cancelled.');
         }
         if (!self::cancelOrder($order, 'Cancelled by you', ['pending', 'paid'])) {
             throw new HttpError(409, 'cannot_cancel', 'The stall has already started your order, so it can no longer be cancelled.');
@@ -497,6 +508,34 @@ final class Orders
             Db::exec("UPDATE checkouts SET payment_status = 'cancelled' WHERE id = ?", [$checkoutId]);
         } else {
             Db::exec('UPDATE checkouts SET subtotal = ?, total = ? + service_fee WHERE id = ?', [$live['subtotal'], $live['subtotal'], $checkoutId]);
+            self::settleCounterCheckout($checkoutId);   // e.g. the other stall already took the cash
+        }
+    }
+
+    /**
+     * A counter checkout is paid once nothing in it is still owed: at least one order was paid
+     * (when picked up, or with the old Accept) and every other order is paid, cancelled or
+     * never picked up (unclaimed, nothing collected). Its total becomes what was collected.
+     * Call with the checkout already locked (FOR UPDATE), after any order of it changes.
+     */
+    public static function settleCounterCheckout(int $checkoutId): void
+    {
+        $c = Db::one('SELECT payment_method, payment_status FROM checkouts WHERE id = ? FOR UPDATE', [$checkoutId]);
+        if (!$c || $c['payment_method'] !== 'counter' || $c['payment_status'] !== 'unpaid') {
+            return;
+        }
+        $r = Db::one(
+            "SELECT SUM(paid_at IS NOT NULL) AS paid,
+                    SUM(paid_at IS NULL AND status NOT IN ('cancelled', 'unclaimed')) AS owed,
+                    COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND status <> 'cancelled' THEN subtotal END), 0) AS collected
+             FROM orders WHERE checkout_id = ? LOCK IN SHARE MODE",
+            [$checkoutId]
+        );
+        if ((int) $r['paid'] > 0 && (int) $r['owed'] === 0) {
+            Db::exec(
+                "UPDATE checkouts SET payment_status = 'paid', paid_at = NOW(), subtotal = ?, total = ? + service_fee WHERE id = ?",
+                [$r['collected'], $r['collected'], $checkoutId]
+            );
         }
     }
 
@@ -550,7 +589,7 @@ final class Orders
      * With $checkoutId, only that checkout is checked (used when a student opens it).
      * Returns true if anything was cancelled.
      */
-    public static function expireUnpaid(?int $checkoutId = null): bool
+    public static function expireUnpaid(?int $checkoutId = null, int $limit = 5): bool
     {
         $sql = "SELECT id FROM checkouts WHERE payment_method = 'gcash' AND payment_status = 'unpaid' AND created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)";
         $params = [self::UNPAID_EXPIRY_MINUTES];
@@ -558,7 +597,7 @@ final class Orders
             $sql .= ' AND id = ?';
             $params[] = $checkoutId;
         }
-        $stale = Db::all("$sql ORDER BY created_at LIMIT 20", $params);
+        $stale = Db::all("$sql ORDER BY created_at LIMIT " . max(1, $limit), $params);
         foreach ($stale as $c) {
             // Only orders that are still unpaid — never one that was paid a moment ago.
             $ids = self::cancelCheckout((int) $c['id'], 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
@@ -577,7 +616,21 @@ final class Orders
      */
     public static function closeUnclaimed(): void
     {
-        Db::exec("UPDATE orders SET status = 'unclaimed', status_changed_at = NOW() WHERE status = 'ready' AND pickup_date < CURDATE()");
+        // A plain read on the (status, pickup_date) index first: usually nothing to do, and no locks.
+        $due = Db::all("SELECT id, checkout_id FROM orders WHERE status = 'ready' AND pickup_date < CURDATE() ORDER BY id LIMIT 50");
+        foreach ($due as $row) {
+            // Then each one like any other status change: checkout lock first, then the order.
+            Db::tx(function () use ($row) {
+                Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$row['checkout_id']]);
+                $changed = Db::exec(
+                    "UPDATE orders SET status = 'unclaimed', status_changed_at = NOW() WHERE id = ? AND status = 'ready' AND pickup_date < CURDATE()",
+                    [$row['id']]
+                );
+                if ($changed) {
+                    self::settleCounterCheckout((int) $row['checkout_id']);
+                }
+            });
+        }
     }
 
     // ===================================================================== reading
@@ -705,7 +758,7 @@ final class Orders
             'stall' => ['id' => $o['stall_id'], 'name' => $o['stall_name']],
             'status' => $o['status'],
             'status_label' => self::statusLabel($o),
-            'progress' => $o['payment_method'] === 'counter'
+            'progress' => $o['payment_method'] === 'counter' && !self::paidEarly($o)
                 ? ['step' => self::COUNTER_STEPS[$o['status']] ?? (self::COUNTER_STEPS[self::lastReached($o)] ?? 0), 'total' => 4]
                 : ['step' => self::STEPS[$o['status']] ?? (self::STEPS[self::lastReached($o)] ?? 0), 'total' => 5],
             'pay_at_pickup' => $o['payment_method'] === 'counter' && $o['paid_at'] === null && !in_array($o['status'], ['cancelled', 'unclaimed'], true),
@@ -745,6 +798,13 @@ final class Orders
         ];
     }
 
+    /** A counter order whose cash was taken before pickup (the old Accept): it has a separate "paid" step. */
+    private static function paidEarly(array $o): bool
+    {
+        return $o['payment_method'] === 'counter' && $o['paid_at'] !== null
+            && ($o['completed_at'] === null || strtotime($o['paid_at']) < strtotime($o['completed_at']) - 1);
+    }
+
     /** For a cancelled/unclaimed order: the last step it reached before that. */
     private static function lastReached(array $o): string
     {
@@ -776,7 +836,7 @@ final class Orders
         if ($o['payment_method'] === 'counter') {
             // Pay when you pick it up (#82): payment is the last step. A stall that took the cash
             // early (the old Accept) still shows it as its own step.
-            $paidEarly = $o['paid_at'] !== null && ($o['completed_at'] === null || strtotime($o['paid_at']) < strtotime($o['completed_at']) - 1);
+            $paidEarly = self::paidEarly($o);
             $steps = array_values(array_filter([
                 ['key' => 'placed', 'title' => 'Order placed', 'at' => $time($o['placed_at']), 'extra' => null],
                 $paidEarly ? ['key' => 'paid', 'title' => 'Paid at the counter', 'at' => $time($o['paid_at']), 'extra' => $payLabel] : null,
@@ -797,7 +857,7 @@ final class Orders
         $refund = self::refundInfo($o);
         if ($o['status'] === 'unclaimed') {
             $steps = array_values(array_filter($steps, fn($s) => $s['at'] !== null));
-            $steps[] = ['key' => 'unclaimed', 'title' => 'Not picked up', 'at' => $time($o['status_changed_at']), 'extra' => 'Closed by ' . $o['stall_name']];
+            $steps[] = ['key' => 'unclaimed', 'title' => 'Not picked up', 'at' => $time($o['status_changed_at']), 'extra' => $o['stall_name']];
         }
         if ($o['status'] === 'cancelled') {
             $steps = array_values(array_filter($steps, fn($s) => $s['at'] !== null));
@@ -856,7 +916,8 @@ final class Orders
             case 'completed':
                 return 'Picked up at ' . date('g:i A', strtotime($o['completed_at']));
             case 'unclaimed':
-                return 'This order was not picked up, so ' . $o['stall_name'] . ' closed it. Food that was already made is not refunded.';
+                return 'This order was not picked up, so it was closed. '
+                    . ($o['paid_at'] !== null ? 'Food that was already made is not refunded.' : 'Nothing was charged.');
             default:
                 $refund = self::refundInfo($o);
                 return ($o['cancel_reason'] ?: 'This order was cancelled.') . ($refund ? ' · ' . $refund['text'] : '');

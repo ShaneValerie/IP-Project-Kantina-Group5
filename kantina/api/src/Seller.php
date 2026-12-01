@@ -20,6 +20,7 @@ final class Seller
         'paid' => ['preparing', 'cancelled'],
         'preparing' => ['ready', 'cancelled'],             // e.g. ran out of an ingredient (#89)
         'ready' => ['completed', 'unclaimed'],             // unclaimed: 30 minutes after pickup (#88)
+        'unclaimed' => ['completed'],                      // the student came after all (same day only)
     ];
 
     public static function routes(Router $r): void
@@ -80,7 +81,7 @@ final class Seller
     {
         $changed = strtotime($o['status_changed_at']);
         $pickup = strtotime($o['pickup_date'] . ' ' . $o['pickup_time']);
-        $unpaidCounter = $o['payment_method'] === 'counter' && $o['paid_at'] === null;
+        $unpaidCounter = $o['payment_method'] === 'counter' && $o['paid_at'] === null && !in_array($o['status'], ['cancelled', 'unclaimed'], true);
         $unclaimedFrom = $pickup + self::unclaimedAfter() * 60;
         return [
             'id' => (int) $o['id'],
@@ -133,11 +134,15 @@ final class Seller
         if ($from === 'pending' && in_array($to, ['paid', 'preparing'], true) && $order['payment_method'] !== 'counter') {
             throw new HttpError(409, 'awaiting_online_payment', "Order #{$order['id']} is waiting for the student's GCash payment.");
         }
+        if ($from === 'unclaimed' && $order['pickup_date'] !== date('Y-m-d')) {
+            throw new HttpError(409, 'too_late', "Order #{$order['id']} was for " . Support::dayLabel($order['pickup_date']) . ': it can only be completed on its pickup day.');
+        }
         if ($to === 'unclaimed') {
             $from_ = strtotime($order['pickup_date'] . ' ' . $order['pickup_time']) + self::unclaimedAfter() * 60;
             if (time() < $from_) {
-                throw new HttpError(409, 'too_early', "Order #{$order['id']} can be closed as not picked up from "
-                    . date('g:i A', $from_) . ' (' . self::unclaimedAfter() . ' minutes after its pickup time).');
+                $when = date('Y-m-d', $from_) === date('Y-m-d') ? date('g:i A', $from_) : Support::dayLabel(date('Y-m-d', $from_)) . ' ' . date('g:i A', $from_);
+                throw new HttpError(409, 'too_early', "Order #{$order['id']} can be closed as not picked up from $when ("
+                    . self::unclaimedAfter() . ' minutes after its pickup time).');
             }
         }
 
@@ -170,10 +175,10 @@ final class Seller
                     Db::exec('UPDATE orders SET paid_at = COALESCE(paid_at, NOW()) WHERE id = ?', [$order['id']]);
                     Outbox::enqueue('erp.sales_order.pay', $order['ref']);
                     $paidNow = true;
-                    // The checkout is paid once every order still going ahead has been paid.
-                    if (!Db::value("SELECT 1 FROM orders WHERE checkout_id = ? AND status <> 'cancelled' AND paid_at IS NULL LIMIT 1", [$order['checkout_id']])) {
-                        Db::exec("UPDATE checkouts SET payment_status = 'paid', paid_at = NOW() WHERE id = ? AND payment_status = 'unpaid'", [$order['checkout_id']]);
-                    }
+                }
+                if (in_array($to, ['paid', 'completed', 'unclaimed'], true)) {
+                    // The checkout is paid once nothing in it is still owed (see Orders::settleCounterCheckout).
+                    Orders::settleCounterCheckout((int) $order['checkout_id']);
                 }
                 if ($to === 'completed') {
                     // Picked up: add the order to the student's history in Kantina CRM (same transaction, so it can't be lost).

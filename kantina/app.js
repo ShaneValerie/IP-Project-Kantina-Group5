@@ -94,7 +94,10 @@ function renderPickupSlots(data) {
 let slotRequest = 0;
 function loadPickupSlots(date) {
   const id = ++slotRequest;
-  return Api.get('/pickup-slots', { stalls: Cart.stallIds().join(','), date: date })
+  // qty = items per stall (same order as stalls): kitchen capacity is counted in items, so a big
+  // tray only sees the times that can take it.
+  const qty = Cart.byStall().map(g => g.items.reduce((n, i) => n + i.qty, 0)).join(',');
+  return Api.get('/pickup-slots', { stalls: Cart.stallIds().join(','), qty: qty, date: date })
     .then(data => { if (id === slotRequest) renderPickupSlots(data); })
     .catch(err => {
       if (id !== slotRequest) return;
@@ -111,7 +114,7 @@ function summaryRows(items, fee, total, totalLabel) {
     const extras = (it.addons || []).map(a => a.name).join(', ');
     return `<div class="summary-row"><span>${it.qty}× ${escapeHtml(it.name)}${extras ? `<span${soft}> + ${escapeHtml(extras)}</span>` : ''}</span><span>${Fmt.peso(it.line_total)}</span></div>`;
   }).join('')
-    + `<div class="summary-row"><span${soft}>Service fee</span><span${soft}>${Fmt.peso(fee)}</span></div>`
+    + (Number(fee) > 0 ? `<div class="summary-row"><span${soft}>Service fee</span><span${soft}>${Fmt.peso(fee)}</span></div>` : '')
     + `<div class="summary-row total"><span>${totalLabel}</span><span>${Fmt.peso(total)}</span></div>`;
 }
 
@@ -147,10 +150,12 @@ function renderCheckoutSummary() {
 
 function renderCheckoutItems() {
   const items = Cart.items().map(i => Object.assign({}, i, { line_total: Cart.lineTotal(i) }));
-  shownTotal = Cart.total();
+  // The service fee is for GCash only: counter orders pay each stall the food price at pickup.
+  const fee = paymentMethod() === 'counter' ? 0 : Cart.SERVICE_FEE;
+  shownTotal = Cart.subtotal() + (Cart.subtotal() ? fee : 0);
   shownTray = JSON.stringify(items);
   shownStalls = Cart.stallIds().join(',');
-  document.getElementById('checkout-items').innerHTML = summaryRows(items, Cart.SERVICE_FEE, shownTotal, 'Total');
+  document.getElementById('checkout-items').innerHTML = summaryRows(items, fee, shownTotal, 'Total');
   setText('checkout-total', Fmt.peso(shownTotal));
   renderCheckoutSummary();
   updatePayButton();
@@ -325,7 +330,9 @@ function renderReceipt() {
   Api.get('/checkouts/' + encodeURIComponent(ref))
     .then(res => {
       const c = receiptCheckout = res.checkout;
-      const live = c.orders.filter(o => o.status !== 'cancelled');
+      // "Live" = still to be picked up or already picked up; not cancelled, not "not picked up" (unclaimed).
+      const live = c.orders.filter(o => o.status !== 'cancelled' && o.status !== 'unclaimed');
+      const unclaimed = c.orders.filter(o => o.status === 'unclaimed');
       setText('receipt-ref', 'Show this at the counter · Ref #' + c.ref);
       // Pickup QR only while there's something to pick up (not for a cancelled order).
       document.getElementById('receipt-qr').hidden = !live.length;
@@ -333,7 +340,7 @@ function renderReceipt() {
       // Refunds owed or done for cancelled orders of this checkout ("₱70 to be refunded by Kape Kanto").
       const refunds = c.orders.filter(o => o.refund).map(o => o.refund.text);
       if (!live.length) {
-        setText('receipt-title', 'This order was cancelled');
+        setText('receipt-title', unclaimed.length ? 'This order was not picked up' : 'This order was cancelled');
         const reasons = [...new Set(c.orders.map(o => o.cancel_reason).filter(Boolean))];
         const parts = reasons.concat(refunds);
         setText('receipt-sub', parts.length ? parts.join(' · ') : 'Nothing was charged');
@@ -341,7 +348,7 @@ function renderReceipt() {
         setText('receipt-sub', 'Pickup ' + c.pickup_label + ' · ' + (live.length === 1 ? live[0].counter : live.length + ' counters')
           + (refunds.length ? ' · ' + refunds.join(' · ') : ''));
       }
-      const label = !live.length ? 'Cancelled'
+      const label = !live.length ? (unclaimed.length ? 'Not picked up' : 'Cancelled')
         : c.payment_status === 'paid' ? 'Total paid'
         : c.payment_method === 'counter' ? 'Pay at the counter' : 'Awaiting payment';
       const liveStalls = live.map(o => o.stall.name);
@@ -370,7 +377,7 @@ function renderTrackedOrder(o) {
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);
   steps.innerHTML = o.timeline.map(t =>
-    `<li${t.done && t.key !== 'cancelled' && t.key !== 'refund' ? ' class="done"' : ''}><span>${escapeHtml(t.title)}</span></li>`
+    `<li${t.done && !['cancelled', 'refund', 'unclaimed'].includes(t.key) ? ' class="done"' : ''}><span>${escapeHtml(t.title)}</span></li>`
   ).join('');
   document.getElementById('tracking-timeline').innerHTML = o.timeline.map(t => `
       <div class="timeline-step${t.done ? '' : ' pending'}${t.current ? ' current' : ''}">
@@ -391,7 +398,7 @@ function renderTracking() {
   if (!ref) { location.replace('orders.html'); return; }
 
   // Keep refreshing a cancelled order while its refund is still owed, so "Refunded" shows up by itself.
-  const isFinal = o => o.status === 'completed' || (o.status === 'cancelled' && !o.refund_due);
+  const isFinal = o => o.status === 'completed' || o.status === 'unclaimed' || (o.status === 'cancelled' && !o.refund_due);
   let sent = 0;        // id of the latest request sent
   let shown = 0;       // id of the request whose answer is on screen
   let done = false;    // order finished or not found: stop for good
@@ -499,7 +506,7 @@ if (document.querySelector('#payment-group')) {
   function selectPayment(el) {
     payOptions.forEach(o => o.setAttribute('aria-checked', 'false'));
     el.setAttribute('aria-checked', 'true');
-    updatePayButton();
+    renderCheckoutItems();   // the total changes: no service fee when paying at the counter
   }
 
   payOptions.forEach(opt => {

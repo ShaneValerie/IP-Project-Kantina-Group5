@@ -115,7 +115,7 @@ sequenceDiagram
 
 - **Payment**: `POST /payments/{ref}/confirm` → orders become *paid* → outbox `erp.sales_order.pay` → ERP marks the sales order paid (it now counts as revenue).
 - **Counter payment**: paid when the student picks the food up (the stall completes the order) → same *pay* message. No service fee on counter orders.
-- **Not picked up**: a ready order nobody collects becomes *unclaimed* (by the stall, 30 minutes after pickup, or automatically at the end of the day). Nothing is sent to the ERP: the stock was used.
+- **Not picked up**: a ready order nobody collects becomes *unclaimed* (by the stall, 30 minutes after pickup, or automatically at the end of the day). Nothing is sent to the ERP: the stock was used. A GCash one stays *paid* in the ERP; an unpaid counter one stays *open* there (the ERP has no "written off" state yet, so it shows under open orders).
 - **Cancel** (student, stall or expired payment) → outbox `erp.sales_order.cancel` → ERP puts the stock back.
 - ERP calls are **idempotent**: a repeated `POST /sales-orders` with the same `external_ref` returns the existing sales order, so retries never double-count.
 - Messages for one order are delivered **in order** (create → pay → cancel).
@@ -167,7 +167,7 @@ Revenue includes both Kantina app orders and walk-in counter sales recorded in t
 
 ### 2.6 Email (Kantina → Brevo)
 
-Order received, order ready and table reserved emails are sent through Brevo's transactional email REST API.
+Order received, order ready, order cancelled, table reserved, table reminder and feedback replied emails are sent through Brevo's transactional email REST API.
 Every email is stored in the `notifications` table. Without an API key, the email is only logged.
 
 ### 2.7 Sign in with Google (browser → Google → Kantina → Google)

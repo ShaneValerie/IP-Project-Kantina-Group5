@@ -139,7 +139,7 @@ components:
         payment_method: { type: string, enum: [gcash, counter] }
         payment_status: { type: string, enum: [unpaid, paid, cancelled] }
         subtotal: { type: number }
-        service_fee: { type: number, example: 5 }
+        service_fee: { type: number, example: 5, description: '5 for GCash, 0 for counter orders (paid to each stall at pickup)' }
         total: { type: number }
         pickup_date: { type: string, format: date }
         pickup_time: { type: string, example: "12:00" }
@@ -185,6 +185,7 @@ components:
         items_text: { type: string, example: 1× Tapsilog }
         payment_method: { type: string, enum: [gcash, counter] }
         placed_at: { type: string, format: date-time }
+        pay_at_pickup: { type: boolean, description: 'counter order not paid yet' }
         refund_due: { type: boolean, description: 'true while a refund is still owed' }
         refund: { $ref: '#/components/schemas/Refund' }
     Refund:
@@ -268,8 +269,15 @@ components:
         items: { type: array, items: { type: object, properties: { name: { type: string }, qty: { type: integer }, addons: { type: array, items: { type: string } }, note: { type: string, nullable: true } } } }
         total: { type: number }
         payment_method: { type: string }
-        paid: { type: boolean }
-        can_accept: { type: boolean }
+        paid: { type: boolean, description: 'the money was received (paid_at is set)' }
+        pay_at_pickup: { type: boolean, description: 'counter order not paid yet: collect when it is picked up' }
+        collect: { type: number, description: 'amount to collect at pickup (0 when paid)' }
+        can_accept: { type: boolean, description: 'old flow: take the cash first (pending counter order)' }
+        can_start: { type: boolean }
+        can_cancel: { type: boolean }
+        can_mark_unclaimed: { type: boolean, description: 'ready, and 30 minutes past the pickup time' }
+        unclaimed_from: { type: string, format: date-time, nullable: true }
+        is_today: { type: boolean }
         pickup_date: { type: string }
         pickup_day: { type: string }
         pickup_time: { type: string }

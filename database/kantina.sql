@@ -150,7 +150,9 @@ CREATE TABLE checkouts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=10001;
 
 -- A kitchen ticket for one stall. Status workflow:
--- pending -> paid -> preparing -> ready -> completed  (or cancelled)
+--   GCash:   pending -> paid -> preparing -> ready -> completed
+--   Counter: pending -> preparing -> ready -> completed (paid when picked up)
+--   cancelled (from pending / paid / preparing); unclaimed (ready but never picked up)
 CREATE TABLE orders (
   id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,   -- shown to stalls as #90214
   ref               VARCHAR(20)   NULL UNIQUE,                 -- KTN-90214
@@ -178,6 +180,7 @@ CREATE TABLE orders (
   KEY idx_orders_stall (stall_id, status),
   KEY idx_orders_user (user_id, placed_at),
   KEY idx_orders_slot (stall_id, pickup_date, pickup_time),
+  KEY idx_orders_status_date (status, pickup_date),            -- closing uncollected orders (Orders::closeUnclaimed)
   CONSTRAINT fk_order_checkout FOREIGN KEY (checkout_id) REFERENCES checkouts(id),
   CONSTRAINT fk_order_user     FOREIGN KEY (user_id)     REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

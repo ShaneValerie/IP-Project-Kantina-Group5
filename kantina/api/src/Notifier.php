@@ -5,7 +5,9 @@
  *
  *   order received   after GCash payment, or right away for pay-at-counter orders
  *   order ready      when the stall marks it ready (if the student keeps pickup alerts on)
- *   reservation      when a table is booked
+ *   order cancelled  by the stall, the 15-minute payment expiry, or a later ERP refusal
+ *   reservation      when a table is booked, and a reminder 30 minutes before
+ *   feedback reply   when the canteen answers in the CRM
  *
  * Every email is saved in the notifications table. If no Brevo key is set,
  * the address is a demo one (@example.com) or the server can't reach Brevo,
@@ -38,6 +40,8 @@ final class Notifier
         $html = '<p>Hi ' . self::e(explode(' ', $c['name'])[0]) . ', thanks for your order!</p>'
             . '<p><strong>Pickup:</strong> ' . self::e(Support::dayLabel($checkout['pickup_date']) . ' · ' . Support::clockAmPm($checkout['pickup_time'])) . '<br><strong>Where:</strong> ' . $counters . '</p>'
             . '<table style="width:100%;border-collapse:collapse;font-size:14px">' . $rows . '</table>'
+            . ($c['payment_method'] === 'counter' && count($checkout['orders']) > 1
+                ? '<p style="color:#5D6E64;font-size:13px">You pay each counter for its own food when you pick it up.</p>' : '')
             . '<p style="color:#5D6E64;font-size:13px">Reference ' . self::e($checkout['ref']) . '. We will email you again when your food is ready.</p>';
         self::send((int) $c['uid'], 'order_received', $c['email'], $c['name'], 'Your Kantina order ' . $checkout['ref'], self::layout('Order received', $html));
     }
@@ -54,6 +58,8 @@ final class Notifier
         $items = Orders::itemsText(Orders::itemsFor([(int) $o['id']])[$o['id']] ?? []);
         $html = '<p style="font-size:18px;margin:0 0 8px"><strong>Your food is ready!</strong></p>'
             . '<p>' . self::e($items) . ' from <strong>' . self::e($o['stall_name']) . '</strong> is waiting for you at <strong>' . self::e($o['counter_label']) . '</strong>.</p>'
+            . ($o['payment_method'] === 'counter' && $o['paid_at'] === null
+                ? '<p>Bring <strong>' . self::peso($o['subtotal']) . '</strong>: you pay when you pick it up.</p>' : '')
             . '<p style="color:#5D6E64;font-size:13px">Show order #' . (int) $o['id'] . ' (' . self::e($o['ref']) . ') at the counter.</p>';
         self::send((int) $o['user_id'], 'order_ready', $o['customer_email'], $o['customer_name'], 'Ready for pickup: ' . $o['stall_name'] . ' #' . $o['id'], self::layout('Ready for pickup', $html));
     }
@@ -129,7 +135,7 @@ final class Notifier
                 . '<strong>' . self::e($o['stall_name']) . '</strong> · order #' . (int) $o['id'] . ' (' . self::e($o['ref']) . ')<br>'
                 . self::e(Orders::itemsText($items[$o['id']] ?? [])) . '<br>'
                 . '<span style="color:#5D6E64">Reason: ' . self::e((string) $o['cancel_reason']) . '</span>'
-                . ($refund ? '<br><strong>' . self::e($refund['text']) . '.</strong> The stall will contact you about it.' : '')
+                . ($refund ? '<br><strong>' . self::e($refund['text']) . '.</strong> Show order #' . (int) $o['id'] . ' at ' . self::e((string) $o['counter_label']) . ' to get it back.' : '')
                 . '</div>';
         }
         $html = '<p>Hi ' . self::e(explode(' ', $first['customer_name'])[0]) . ', sorry: '
@@ -194,9 +200,9 @@ final class Notifier
             . '</div></body></html>';
     }
 
-    private static function e(string $s): string
+    private static function e(?string $s): string
     {
-        return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
     }
 
     private static function peso($n): string
