@@ -115,6 +115,7 @@ php tools/make-config.php \
   --kantina-db=s<id>_kantina --erp-db=s<id>_kantina_erp --crm-db=s<id>_kantina_crm
 ```
 Add `--brevo-key=xkeysib-… --from-email=you@gmail.com` now if you already have Brevo (step 9), or add it later.
+Add `--google-client-id=….apps.googleusercontent.com --google-domain=usc.edu.ph` to turn on Sign in with Google (step 9b). Leave out `--google-domain` to accept any Google account. The script refuses a Client ID that doesn't end in exactly one `.apps.googleusercontent.com`.
 
 It should print three `✓ wrote …/config.local.php` lines.
 
@@ -212,11 +213,12 @@ Optional, but it shows a real third-party API working. Without it, emails are on
 Optional, the second third-party API. Without a Client ID, the Google button is hidden.
 
 1. Follow [TESTING.md Part F2](TESTING.md#part-f2--sign-in-with-google) to create the OAuth Client ID, and add the live address `https://kantina-g5.dcism.org` under **Authorized JavaScript origins**.
-2. In `kantina/config.local.php` on the server, add:
+2. If you passed `--google-client-id` in Step 5, it's already on. Otherwise, in `kantina/config.local.php` on the server, set the `'google'` block:
    ```php
-   'google' => ['client_id' => '….apps.googleusercontent.com', 'allowed_domain' => ''],
+   'google' => ['client_id' => '….apps.googleusercontent.com', 'allowed_domain' => 'usc.edu.ph'],
    ```
-   then copy it to the live folder like in Step 9.
+   (`'allowed_domain' => ''` accepts any Google account), then copy it to the live folder like in Step 9.
+   Only school accounts? Also **publish** the app in Google Cloud (Audience → Publish app); in *Testing* only the listed test users can sign in.
 3. Open the live sign-in page: **Continue with Google** appears under the form.
 
 ## Step 10 — Background job (optional)

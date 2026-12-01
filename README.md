@@ -141,7 +141,7 @@ Only one subdomain? Upload the three folders side by side (`/kantina`, `/erp`, `
      --kantina-url=https://kantina.<domain> --erp-url=https://kantina-erp.<domain> --crm-url=https://kantina-crm.<domain> \
      --db-host=localhost --db-user=<db user> --db-pass=<db password>
    ```
-   This writes `config.local.php` into `kantina/`, `erp/` and `crm/`. Add `--brevo-key=… --from-email=…` to send real emails.
+   This writes `config.local.php` into `kantina/`, `erp/` and `crm/`. Add `--brevo-key=… --from-email=…` to send real emails, and `--google-client-id=… --google-domain=usc.edu.ph` for Sign in with Google.
 3. **Upload** each folder's contents, including the hidden `.htaccess` files and `config.local.php`.
 4. **Check** `…/api/health` on Kantina and `…/api/v1/health` on the ERP and CRM. Each should say `"ok": true`.
 5. **Smoke test**, run from the copy that holds those `config.local.php` files (the test reads the live keys from them): `php tests/smoke.php https://kantina.<domain> https://kantina-erp.<domain> https://kantina-crm.<domain>`
