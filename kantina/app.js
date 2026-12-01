@@ -18,12 +18,12 @@ const NAV_LINKS = [
 
 // ── Toast ──
 let toastTimer;
-function showToast(message) {
+function showToast(message, ms) {
   const toast = document.getElementById('toast');
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), ms || 1800);
 }
 
 // ── Back buttons ──
@@ -120,11 +120,132 @@ function paymentMethod() {
   return selected ? selected.dataset.value : 'gcash';
 }
 
+// Pay stays locked until the checks below are done, and while an order is being placed.
+let payLabel = 'Checking your tray…';   // '' = ready to pay
+let shownTotal = null;                  // the total and tray the student is looking at
+let shownTray = null;
+let shownStalls = null;
+let tableLabel = 'takeout';              // 'takeout' or 'table T-12', shown next to the item count
+
 function updatePayButton() {
   const payBtn = document.getElementById('pay-btn');
-  if (payBtn) payBtn.textContent = paymentMethod() === 'counter'
-    ? 'Confirm order · ' + Fmt.peso(Cart.total())
-    : 'Pay ' + Fmt.peso(Cart.total()) + ' →';
+  if (!payBtn) return;
+  payBtn.disabled = payLabel !== '';
+  payBtn.textContent = payLabel || (paymentMethod() === 'counter'
+    ? 'Confirm order · ' + Fmt.peso(shownTotal)
+    : 'Pay ' + Fmt.peso(shownTotal) + ' →');
+}
+
+function lockPay(label) {
+  payLabel = label;
+  updatePayButton();
+}
+
+function renderCheckoutSummary() {
+  setText('checkout-summary', Cart.count() + (Cart.count() === 1 ? ' item' : ' items') + ' · ' + tableLabel);
+}
+
+function renderCheckoutItems() {
+  const items = Cart.items().map(i => Object.assign({}, i, { line_total: Cart.lineTotal(i) }));
+  shownTotal = Cart.total();
+  shownTray = JSON.stringify(items);
+  shownStalls = Cart.stallIds().join(',');
+  document.getElementById('checkout-items').innerHTML = summaryRows(items, Cart.SERVICE_FEE, shownTotal, 'Total');
+  setText('checkout-total', Fmt.peso(shownTotal));
+  renderCheckoutSummary();
+  updatePayButton();
+}
+
+// Forget the unpaid GCash checkout, unless another tab has saved a newer one since.
+function forgetCheckout(ref) {
+  if (Cart.prefs().pending_checkout === ref) Cart.setPrefs({ pending_checkout: null, pending_tray: null });
+}
+
+// What's in the tray, without prices: tells a paid tray apart from a new one.
+function trayContents() { return JSON.stringify(Cart.orderItems()); }
+
+// A GCash checkout turned out to be paid: empty the tray only if it still holds what was paid for.
+function settlePaidCheckout(ref) {
+  const prefs = Cart.prefs();
+  if (prefs.pending_checkout !== ref) return false;
+  if (!prefs.pending_tray || prefs.pending_tray === trayContents()) { Cart.clear(); return true; }
+  forgetCheckout(ref);
+  return false;
+}
+
+// An earlier GCash checkout must be finished or cancelled before ordering again.
+// Resolves to the page to go to, or null when there is none. If we can't tell, it fails: never order blindly.
+function findOpenCheckout() {
+  const ref = Cart.prefs().pending_checkout;
+  if (!ref) return Promise.resolve(null);
+  return Api.get('/checkouts/' + encodeURIComponent(ref))
+    .then(res => {
+      const status = res.checkout.payment_status;
+      if (status === 'unpaid') {
+        showToast('Finish or cancel your GCash payment first', 3000);
+        return 'payment.html?ref=' + encodeURIComponent(ref);
+      }
+      if (status === 'paid' && settlePaidCheckout(ref)) {
+        showToast('This order is already paid', 3000);
+        return 'receipt.html?ref=' + encodeURIComponent(ref);
+      }
+      forgetCheckout(ref);
+      return Cart.prefs().pending_checkout ? findOpenCheckout() : null;
+    })
+    .catch(err => {
+      if (err.status !== 404) throw err;
+      forgetCheckout(ref);
+      return Cart.prefs().pending_checkout ? findOpenCheckout() : null;
+    });
+}
+
+// The tray keeps the prices from when items were added. Bring them up to date with the stalls' menus.
+function refreshTrayPrices() {
+  return Promise.all(Cart.stallIds().map(id => Api.get('/stalls/' + encodeURIComponent(id) + '/menu')
+    .catch(err => { if (err.status !== 404) throw err; return { sections: [] }; })))   // stall removed: POST /orders explains it
+    .then(menus => {
+      const price = {};
+      menus.forEach(m => m.sections.forEach(sec => sec.items.forEach(i => { price[i.sku] = Number(i.price); })));
+      const now = x => (x.sku in price ? price[x.sku] : Number(x.price));
+      Cart.save(Cart.items().map(i => Object.assign({}, i, {
+        price: now(i),
+        addons: (i.addons || []).map(a => Object.assign({}, a, { price: now(a) }))
+      })));
+    });
+}
+
+// A request that never answers must not leave Pay locked.
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(
+    () => reject(new ApiError(0, 'timeout', 'Kantina is taking too long to answer. Please try again.')), ms))]);
+}
+
+// The warning stays by the total (a toast could be replaced by another one before it's read).
+function showTotalWarning(text) {
+  const el = document.getElementById('checkout-warning');
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+// Runs when checkout opens and again when Pay is pressed. Resolves to true when it's safe to order.
+function checkBeforePaying() {
+  return withTimeout(findOpenCheckout().then(page => page ? { page: page } : refreshTrayPrices()), 15000)
+    .then(found => {
+      if (found) {
+        setTimeout(() => { location.replace(found.page); }, 900);
+        return false;
+      }
+      if (!Cart.count()) { location.replace('cart.html'); return false; }   // emptied in another tab
+      const total = shownTotal, tray = shownTray, stalls = shownStalls;
+      renderCheckoutItems();
+      if (tray === shownTray) return true;
+      showTotalWarning(total === shownTotal
+        ? 'Your tray changed. Please check it before paying.'
+        : 'Your total changed from ' + Fmt.peso(total) + ' to ' + Fmt.peso(shownTotal) + '. Please check it before paying.');
+      if (stalls !== shownStalls) loadPickupSlots(Cart.prefs().pickup_date);   // other stalls, other pickup times
+      lockPay('');
+      return false;
+    });
 }
 
 function renderCheckoutInfo() {
@@ -132,24 +253,11 @@ function renderCheckoutInfo() {
   if (!itemsEl) return;
   const user = Auth.requireStudent();
   if (!Cart.count()) { location.replace('cart.html'); return; }
-  const pending = Cart.prefs().pending_checkout;
-  if (pending) {
-    Api.get('/checkouts/' + encodeURIComponent(pending))
-      .then(res => {
-        if (res.checkout.payment_status === 'unpaid') {
-          showToast('Finish or cancel your GCash payment first');
-          setTimeout(() => { location.replace('payment.html?ref=' + encodeURIComponent(pending)); }, 900);
-        } else {
-          Cart.setPrefs({ pending_checkout: null });
-        }
-      })
-      .catch(() => Cart.setPrefs({ pending_checkout: null }));
-  }
   setText('checkout-title', 'Almost there, ' + user.first_name + '!');
-  const items = Cart.items().map(i => Object.assign({}, i, { line_total: Cart.lineTotal(i) }));
-  itemsEl.innerHTML = summaryRows(items, Cart.SERVICE_FEE, Cart.total(), 'Total');
-  setText('checkout-total', Fmt.peso(Cart.total()));
-  updatePayButton();
+  renderCheckoutItems();
+  checkBeforePaying()
+    .then(ok => { if (ok) lockPay(''); })
+    .catch(err => { showToast(err.message); lockPay(''); });   // pressing Pay checks again
   loadPickupSlots(Cart.prefs().pickup_date);
 
   // Table: the reservation saved from reserve.html?from=checkout, otherwise takeout
@@ -157,7 +265,8 @@ function renderCheckoutInfo() {
   const takeout = () => {
     setText('table-name', 'Takeout · no table');
     setText('table-detail', 'Reserve a table if you’re eating here');
-    setText('checkout-summary', Cart.count() + (Cart.count() === 1 ? ' item' : ' items') + ' · takeout');
+    tableLabel = 'takeout';
+    renderCheckoutSummary();
   };
   if (!ref) { takeout(); return; }
   Api.get('/reservations/' + encodeURIComponent(ref))
@@ -166,9 +275,15 @@ function renderCheckoutInfo() {
       if (!['booked', 'checked_in'].includes(r.status)) { Cart.setPrefs({ reservation_ref: null }); takeout(); return; }
       setText('table-name', 'Table ' + r.table);
       setText('table-detail', r.day_label + ' ' + r.window + ' · ' + r.party_size + (r.party_size === 1 ? ' person' : ' people'));
-      setText('checkout-summary', Cart.count() + (Cart.count() === 1 ? ' item' : ' items') + ' · table ' + r.table);
+      tableLabel = 'table ' + r.table;
+      renderCheckoutSummary();
     })
-    .catch(() => { Cart.setPrefs({ reservation_ref: null }); takeout(); });
+    .catch(err => {
+      if (err.status === 404) { Cart.setPrefs({ reservation_ref: null }); takeout(); return; }
+      // couldn't load it, but it's still booked: keep it, it goes with the order
+      setText('table-name', 'Your reserved table');
+      setText('table-detail', 'Couldn’t load the details (' + ref + ')');
+    });
 }
 
 // ── GCash page ──
@@ -182,7 +297,7 @@ function renderGcashInfo() {
     .then(res => {
       const c = res.checkout;
       if (c.payment_status === 'paid') {
-        if (Cart.prefs().pending_checkout === c.ref) Cart.clear();
+        settlePaidCheckout(c.ref);
         location.replace('receipt.html?ref=' + encodeURIComponent(c.ref));
         return;
       }
@@ -389,35 +504,47 @@ if (document.querySelector('#payment-group')) {
   });
 }
 
-// POST /orders → GCash: payment page; counter: receipt (the tray is cleared once the order exists)
+// Check again, then POST /orders → GCash: payment page; counter: receipt (the tray is cleared once the order exists)
 function handlePay() {
+  if (payLabel) return;   // still checking, or an order is already being placed
   const slot = selectedSlot();
   if (!slot) { showToast('Pick a pickup time first'); return; }
   const method = paymentMethod();
-  const payBtn = document.getElementById('pay-btn');
-  payBtn.disabled = true;
-  payBtn.textContent = 'Placing order…';
-  Api.post('/orders', {
-    items: Cart.orderItems(),
-    pickup_date: slot.date,
-    pickup_time: slot.time,
-    payment_method: method,
-    reservation_ref: Cart.prefs().reservation_ref || undefined
-  })
+  let ordered = '';   // what this order was placed for
+  showTotalWarning('');
+  lockPay('Placing order…');
+  checkBeforePaying()
+    .then(ok => {
+      if (!ok) return null;
+      const now = selectedSlot();
+      if (!now || now.date !== slot.date || now.time !== slot.time || paymentMethod() !== method) {
+        showTotalWarning('You changed your pickup time or payment. Please check and press again.');
+        lockPay('');
+        return null;
+      }
+      ordered = trayContents();
+      return Api.post('/orders', {
+        items: Cart.orderItems(),
+        pickup_date: slot.date,
+        pickup_time: slot.time,
+        payment_method: method,
+        reservation_ref: Cart.prefs().reservation_ref || undefined
+      });
+    })
     .then(res => {
+      if (!res) return;
       const ref = encodeURIComponent(res.checkout.ref);
       if (method === 'counter') {
         Cart.clear();
         location.href = 'receipt.html?ref=' + ref;
       } else {
-        Cart.setPrefs({ pending_checkout: res.checkout.ref });
+        Cart.setPrefs({ pending_checkout: res.checkout.ref, pending_tray: ordered });
         location.href = 'payment.html?ref=' + ref;
       }
     })
     .catch(err => {
       showToast(err.message);
-      payBtn.disabled = false;
-      updatePayButton();
+      lockPay('');
       if (err.code === 'slot_full') loadPickupSlots(slot.date);
     });
 }
