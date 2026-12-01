@@ -56,6 +56,8 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/seller/tables` | Floor map and schedule for a day | Staff |
 | POST / DELETE | `/seller/tables/{code}/block` | Block / unblock a table slot | Staff |
 | GET | `/seller/analytics` | Revenue, orders, top items, peak hours from the ERP (`?range=7` or `30`) | Staff |
+| GET | `/seller/stall` | The stall's settings: hours, prep time, description, "Closed today" | Staff |
+| PATCH | `/seller/stall` | Change those settings (name and photo stay with the canteen) | Staff |
 | POST | `/integrations/erp/webhook` | Receives ERP events (HMAC-signed) | Signature |
 | POST | `/integrations/crm/webhook` | Receives CRM events: `customer.updated`, `ticket.updated` (HMAC-signed) | Signature |
 | POST | `/integrations/erp/sync` | Re-read every price and stock level from the ERP | Staff |
@@ -475,3 +477,31 @@ Slot `status`:
   "peak_hours": [ { "label": "12:00–13:00", "hour": 12, "orders": 44, "share": 26 }, … ] }
 ```
 Numbers come from the ERP sales ledger (paid sales only), covering both Kantina app orders and walk-in counter sales.
+
+### `GET /seller/stall`
+Always the signed-in staff member's **own** stall: there is no stall id in the URL, so one stall can't read or change another.
+```json
+{ "stall": { "id": "lolas-silog", "name": "Lola's Silog", "description": "Classic Filipino silog plates…",
+             "opens_at": "07:00", "closes_at": "18:00", "prep_minutes": 10,
+             "temporarily_closed": false, "closed_note": null,
+             "is_open": true, "status_text": "Open", "updated_at": "2026-12-01T17:45:00+08:00" } }
+```
+`is_open` and `status_text` are what students see right now (the same text as `GET /stalls/{id}`).
+
+### `PATCH /seller/stall`
+Any of these → `{ "stall": … }` (same shape as `GET`):
+
+| Field | Rule |
+|---|---|
+| `description` | text, max 2000 (`""` or `null` clears it) |
+| `opens_at`, `closes_at` | `HH:MM`; opening must be before closing |
+| `prep_minutes` | whole number 1–120 |
+| `temporarily_closed` | `true` / `false` |
+| `closed_note` | text, max 80, e.g. `"Back tomorrow"` (`""` or `null` clears it) |
+
+```json
+{ "temporarily_closed": true, "closed_note": "Back tomorrow" }
+```
+- Closing before opening, prep time 0 or a note over 80 characters → `422 validation_error` with `fields`, e.g. `{ "closes_at": "Must be after the opening time (7 AM)." }`
+- Reopening (`"temporarily_closed": false`) also clears the old note, unless a new one is sent.
+- While the stall is closed, ordering from it gives `409 stall_closed`. New hours change which pickup times `GET /pickup-slots` offers.

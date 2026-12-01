@@ -256,6 +256,50 @@ check('the new price is saved in the ERP', ($p['product']['price'] ?? null) == $
 check("another stall can't edit the item (404)", $s === 404, "HTTP $s");
 http('PATCH', "$K/seller/menu/$sku", ['description' => $original['description'], 'price' => $original['price']], bearer($staff1));
 
+// ------------------------------------------------------------------ stall settings
+section('Stall settings');
+[$s, $b] = http('GET', "$K/seller/stall", null, bearer($staff1));
+$stallBefore = $b['stall'] ?? [];
+check('staff reads their own stall settings', $s === 200 && ($stallBefore['id'] ?? '') === 'lolas-silog', "HTTP $s");
+[$s] = http('GET', "$K/seller/stall", null, bearer($student));
+check('student on the stall settings → 403', $s === 403, "HTTP $s");
+[$s, $b] = http('PATCH', "$K/seller/stall", ['opens_at' => '18:00', 'closes_at' => '07:00'], bearer($staff1));
+check('closing before opening is refused (422)', $s === 422 && isset($b['error']['fields']['closes_at']), "HTTP $s");
+[$s, $b] = http('PATCH', "$K/seller/stall", ['prep_minutes' => 0], bearer($staff1));
+check('prep time 0 is refused (422)', $s === 422 && isset($b['error']['fields']['prep_minutes']), "HTTP $s");
+[$s, $b] = http('PATCH', "$K/seller/stall", ['closed_note' => str_repeat('x', 81)], bearer($staff1));
+check('a note over 80 characters is refused (422)', $s === 422 && isset($b['error']['fields']['closed_note']), "HTTP $s");
+
+[$s, $b] = http('PATCH', "$K/seller/stall", ['temporarily_closed' => true, 'closed_note' => 'Back tomorrow (smoke test)'], bearer($staff1));
+check('staff closes the stall for today', $s === 200 && ($b['stall']['temporarily_closed'] ?? false) === true, "HTTP $s");
+[$s, $b] = http('GET', "$K/stalls/lolas-silog");
+check('students see the stall as closed, with the note', ($b['stall']['accepts_orders'] ?? true) === false && ($b['stall']['status_text'] ?? '') === 'Back tomorrow (smoke test)', $b['stall']['status_text'] ?? "HTTP $s");
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+check('ordering from a closed stall is refused (409)', $s === 409, ($b['error']['code'] ?? '') . " HTTP $s");
+
+[$s, $b] = http('PATCH', "$K/seller/stall", ['opens_at' => '07:00', 'closes_at' => '09:00'], bearer($staff1));
+check('staff changes the opening hours', $s === 200 && ($b['stall']['closes_at'] ?? '') === '09:00', "HTTP $s");
+[$s, $b] = http('GET', "$K/stalls/lolas-silog");
+check('students see the new hours', ($b['stall']['opens_at'] ?? '') === '07:00' && ($b['stall']['closes_at'] ?? '') === '09:00', ($b['stall']['closes_at'] ?? '') . " HTTP $s");
+
+$kapeBefore = http('GET', "$K/seller/stall", null, bearer($staff2))[1]['stall'] ?? [];
+[$s, $b] = http('PATCH', "$K/seller/stall", ['description' => 'Smoke test ' . date('H:i:s')], bearer($staff2));
+check('another stall\'s PATCH changes Kape Kanto, not Lola\'s Silog', $s === 200 && ($b['stall']['id'] ?? '') === 'kape-kanto'
+    && (http('GET', "$K/stalls/lolas-silog")[1]['stall']['description'] ?? '') === ($stallBefore['description'] ?? null), "HTTP $s");
+http('PATCH', "$K/seller/stall", ['description' => $kapeBefore['description'] ?? ''], bearer($staff2));
+
+// Put Lola's Silog back the way it was.
+[$s, $b] = http('PATCH', "$K/seller/stall", [
+    'temporarily_closed' => $stallBefore['temporarily_closed'] ?? false,
+    'closed_note' => $stallBefore['closed_note'] ?? '',
+    'opens_at' => $stallBefore['opens_at'] ?? '07:00',
+    'closes_at' => $stallBefore['closes_at'] ?? '18:00',
+    'prep_minutes' => $stallBefore['prep_minutes'] ?? 10,
+    'description' => $stallBefore['description'] ?? '',
+], bearer($staff1));
+check('stall reopened with its original settings', $s === 200 && ($b['stall']['temporarily_closed'] ?? true) === ($stallBefore['temporarily_closed'] ?? false)
+    && ($b['stall']['opens_at'] ?? '') === ($stallBefore['opens_at'] ?? '') && ($b['stall']['closes_at'] ?? '') === ($stallBefore['closes_at'] ?? ''), "HTTP $s");
+
 section('ERP webhooks: signatures and duplicates');
 [$s, $p] = http('GET', "$E/products/$sku", null, ['X-Api-Key' => $ERP_KEY]);
 [$body, $headers] = signed($ERP_SECRET, ['id' => 'evt_smoke_' . bin2hex(random_bytes(6)), 'event' => 'product.updated', 'source' => 'erp', 'created_at' => date('c'), 'data' => ['product' => $p['product'] ?? []]]);

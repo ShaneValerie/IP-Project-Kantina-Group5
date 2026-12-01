@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kantina · Settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-seller-app page-seller-settings">
+
+<div class="app-shell">
+
+  <header class="app-topbar">
+    <h1 id="page-title">Settings</h1>
+    <span class="status-pill" id="status-pill" hidden></span>
+  </header>
+
+  <div class="app-body">
+
+    <aside class="sidebar">
+      <nav>
+        <ul id="nav-list">
+          <li><a class="nav-item" href="orders.html">Orders</a></li>
+          <li><a class="nav-item" href="menu.html">Menu</a></li>
+          <li><a class="nav-item" href="analytics.html">Analytics</a></li>
+          <li><a class="nav-item" href="tables.html">Tables</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-item is-active" href="settings.html" aria-current="page">Settings</a>
+        <a class="nav-item" href="login.html" id="sign-out">Sign out</a>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <p class="list-footnote" id="loading">Loading your stall…</p>
+
+      <form id="settings-form" novalidate hidden>
+
+        <section class="settings-card">
+          <div class="settings-row">
+            <div>
+              <h2>Closed today</h2>
+              <p class="settings-help">Students can't order from your stall while this is on.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="field-closed" aria-label="Closed today">
+              <span class="track" aria-hidden="true"></span>
+              <span class="thumb" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="field" id="note-field" hidden>
+            <label for="field-note">Note for students <span class="optional">(optional)</span></label>
+            <input type="text" id="field-note" maxlength="80" placeholder="e.g. Back tomorrow" autocomplete="off">
+            <p class="field-error" data-error="closed_note"></p>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h2>Opening hours</h2>
+          <p class="settings-help">Students can only pick pickup times inside these hours.</p>
+          <div class="field-row">
+            <div class="field">
+              <label for="field-opens">Opens at</label>
+              <input type="time" id="field-opens" required>
+              <p class="field-error" data-error="opens_at"></p>
+            </div>
+            <div class="field">
+              <label for="field-closes">Closes at</label>
+              <input type="time" id="field-closes" required>
+              <p class="field-error" data-error="closes_at"></p>
+            </div>
+            <div class="field">
+              <label for="field-prep">Prep time (minutes)</label>
+              <input type="number" id="field-prep" min="1" max="120" step="1" required>
+              <p class="field-error" data-error="prep_minutes"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h2>About your stall</h2>
+          <div class="field">
+            <label for="field-description">Description <span class="optional">(shown on your stall page)</span></label>
+            <textarea id="field-description" rows="3" maxlength="2000"></textarea>
+            <p class="field-error" data-error="description"></p>
+          </div>
+        </section>
+
+        <div class="settings-actions">
+          <button type="submit" class="btn-solid" id="save-btn">Save</button>
+        </div>
+        <p class="list-footnote">Your stall's name and photo are set by the canteen.</p>
+      </form>
+    </main>
+
+  </div>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../js/api.js"></script>
+<script>
+(function () {
+
+  Auth.requireStaff();
+
+  let stall = null;   // the stall as last saved, from GET /seller/stall
+
+  const form = document.getElementById("settings-form");
+  const loading = document.getElementById("loading");
+  const saveBtn = document.getElementById("save-btn");
+  const statusPill = document.getElementById("status-pill");
+  const noteField = document.getElementById("note-field");
+  const fields = {
+    temporarily_closed: document.getElementById("field-closed"),
+    closed_note: document.getElementById("field-note"),
+    opens_at: document.getElementById("field-opens"),
+    closes_at: document.getElementById("field-closes"),
+    prep_minutes: document.getElementById("field-prep"),
+    description: document.getElementById("field-description"),
+  };
+
+  document.getElementById("sign-out").addEventListener("click", (e) => {
+    e.preventDefault();
+    Auth.logout();
+  });
+
+  // ---------- toast ----------
+  const toast = document.getElementById("toast");
+  let toastTimer = null;
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  }
+
+  // ---------- field errors (from a 422) ----------
+  function showErrors(errors) {
+    document.querySelectorAll("[data-error]").forEach(el => {
+      el.textContent = (errors && errors[el.dataset.error]) || "";
+    });
+  }
+
+  // ---------- show the stall ----------
+  function fill(s) {
+    stall = s;
+    document.title = `${s.name} · Settings`;
+    fields.temporarily_closed.checked = s.temporarily_closed;
+    fields.closed_note.value = s.closed_note || "";
+    fields.opens_at.value = s.opens_at;
+    fields.closes_at.value = s.closes_at;
+    fields.prep_minutes.value = s.prep_minutes;
+    fields.description.value = s.description || "";
+    noteField.hidden = !s.temporarily_closed;
+
+    // What students see right now: "Open", "Closed today", "Closed until 7 AM"…
+    statusPill.textContent = "Students see: " + s.status_text;
+    statusPill.classList.toggle("is-open", s.is_open);
+    statusPill.hidden = false;
+  }
+
+  async function load() {
+    try {
+      const data = await Api.get("/seller/stall");
+      fill(data.stall);
+      loading.hidden = true;
+      form.hidden = false;
+    } catch (err) {
+      loading.textContent = err.message;
+    }
+  }
+
+  // The note only matters while the stall is closed.
+  fields.temporarily_closed.addEventListener("change", () => {
+    noteField.hidden = !fields.temporarily_closed.checked;
+  });
+
+  // ---------- save ----------
+  /** Send only what changed, like the menu's Edit. */
+  function changedFields() {
+    const values = {
+      temporarily_closed: fields.temporarily_closed.checked,
+      closed_note: fields.temporarily_closed.checked ? fields.closed_note.value.trim() : "",
+      opens_at: fields.opens_at.value,
+      closes_at: fields.closes_at.value,
+      prep_minutes: parseInt(fields.prep_minutes.value, 10),
+      description: fields.description.value.trim(),
+    };
+    const changes = {};
+    Object.keys(values).forEach(key => {
+      const before = stall[key] === null ? "" : stall[key];
+      if (values[key] !== before) changes[key] = values[key];
+    });
+    return changes;
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showErrors(null);
+
+    // Empty boxes: the API skips empty values, so catch them here.
+    const missing = {};
+    if (!fields.opens_at.value) missing.opens_at = "Enter the opening time.";
+    if (!fields.closes_at.value) missing.closes_at = "Enter the closing time.";
+    if (!fields.prep_minutes.value) missing.prep_minutes = "Enter the minutes (1 to 120).";
+    if (Object.keys(missing).length) {
+      showErrors(missing);
+      return;
+    }
+
+    const changes = changedFields();
+    if (Object.keys(changes).length === 0) {
+      showToast("Nothing to save.");
+      return;
+    }
+
+    saveBtn.disabled = true;
+    try {
+      const data = await Api.patch("/seller/stall", changes);
+      fill(data.stall);
+      showToast("Saved. Students now see: " + data.stall.status_text);
+    } catch (err) {
+      showErrors(err.fields);   // 422: a message under each wrong field
+      showToast(err.message);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  load();
+
+})();
+</script>
+</body>
+</html>

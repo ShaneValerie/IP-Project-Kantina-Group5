@@ -349,6 +349,7 @@ button, input, textarea{ font-family:inherit; }
 
 .page-seller-app .sidebar-footer .nav-item{ color:var(--seller-muted-2); }
 .page-seller-app .sidebar-footer .nav-item:hover{ color:var(--seller-ink); }
+.page-seller-app .sidebar-footer .nav-item.is-active{ color:var(--white); }
 
 .page-seller-app .content{
   flex:1;
@@ -357,19 +358,6 @@ button, input, textarea{ font-family:inherit; }
 }
 
 .page-seller-app .content[hidden]{ display:none; }
-
-.page-seller-app .panel-placeholder{
-  flex:1;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  color:var(--seller-muted);
-  font-size:1.1rem;
-  text-align:center;
-  padding:40px 20px;
-}
-
-.page-seller-app .panel-placeholder[hidden]{ display:none; }
 
 /* Tablet */
 @media (max-width:960px){
@@ -739,14 +727,14 @@ button, input, textarea{ font-family:inherit; }
 }
 
 /* Toggle switch (filled, no outline) */
-.page-seller-menu .switch{
+.page-seller-app .switch{
   position:relative;
   display:inline-flex;
   width:46px;
   height:26px;
 }
 
-.page-seller-menu .switch input{
+.page-seller-app .switch input{
   position:absolute;
   inset:0;
   opacity:0;
@@ -755,7 +743,7 @@ button, input, textarea{ font-family:inherit; }
   cursor:pointer;
 }
 
-.page-seller-menu .switch .track{
+.page-seller-app .switch .track{
   position:absolute;
   inset:0;
   border-radius:999px;
@@ -763,7 +751,7 @@ button, input, textarea{ font-family:inherit; }
   transition:background-color 0.15s ease;
 }
 
-.page-seller-menu .switch .thumb{
+.page-seller-app .switch .thumb{
   position:absolute;
   top:50%;
   left:3px;
@@ -776,14 +764,14 @@ button, input, textarea{ font-family:inherit; }
   transition:transform 0.15s ease;
 }
 
-.page-seller-menu .switch input:checked ~ .track{ background:var(--green); }
-.page-seller-menu .switch input:checked ~ .thumb{ transform:translate(20px,-50%); }
+.page-seller-app .switch input:checked ~ .track{ background:var(--green); }
+.page-seller-app .switch input:checked ~ .thumb{ transform:translate(20px,-50%); }
 
-.page-seller-menu .switch input:disabled{ cursor:not-allowed; }
-.page-seller-menu .switch input:disabled ~ .track{ background:var(--border); }
-.page-seller-menu .switch input:disabled ~ .thumb{ background:#F4F5F3; box-shadow:none; }
+.page-seller-app .switch input:disabled{ cursor:not-allowed; }
+.page-seller-app .switch input:disabled ~ .track{ background:var(--border); }
+.page-seller-app .switch input:disabled ~ .thumb{ background:#F4F5F3; box-shadow:none; }
 
-.page-seller-menu .switch input:focus-visible ~ .track{
+.page-seller-app .switch input:focus-visible ~ .track{
   outline:3px solid var(--seller-accent);
   outline-offset:2px;
 }
@@ -928,8 +916,8 @@ button, input, textarea{ font-family:inherit; }
 }
 
 @media (prefers-reduced-motion:reduce){
-  .page-seller-menu .switch .thumb,
-  .page-seller-menu .switch .track,
+  .page-seller-app .switch .thumb,
+  .page-seller-app .switch .track,
   .page-seller-menu .modal .field input{ transition:none; }
 }
 
@@ -1450,3 +1438,101 @@ button, input, textarea{ font-family:inherit; }
   z-index:50;
 }
 .page-seller-app .toast[hidden]{ display:none; }
+
+/* =========================================================
+   Settings (opening hours, prep time, description, closed today)
+   The switch is shared with the menu page (.page-seller-app .switch).
+   ========================================================= */
+.page-seller-settings .status-pill{
+  padding:6px 12px;
+  border-radius:999px;
+  background:var(--tan-soft);
+  color:#7A5300;
+  font-size:0.9rem;
+  font-weight:600;
+}
+.page-seller-settings .status-pill.is-open{ background:var(--green-tint); color:var(--green); }
+.page-seller-settings .status-pill[hidden]{ display:none; }
+
+.page-seller-settings form{ max-width:720px; }
+.page-seller-settings form[hidden]{ display:none; }
+
+.page-seller-settings .settings-card{
+  background:var(--seller-card);
+  border-radius:var(--seller-radius-card);
+  box-shadow:var(--shadow-sm);
+  padding:20px 22px;
+  margin-bottom:16px;
+}
+.page-seller-settings .settings-card h2{ font-size:1.08rem; margin:0 0 4px; }
+.page-seller-settings .settings-help{ margin:0 0 14px; font-size:0.92rem; color:var(--seller-muted); }
+
+.page-seller-settings .settings-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+}
+.page-seller-settings .settings-row .settings-help{ margin-bottom:0; }
+.page-seller-settings .settings-row + .field{ margin-top:16px; }
+
+.page-seller-settings .field-row{ display:flex; gap:12px; flex-wrap:wrap; }
+.page-seller-settings .field-row .field{ flex:1 1 150px; min-width:0; }
+.page-seller-settings .field[hidden]{ display:none; }
+
+.page-seller-settings .field label{
+  display:block;
+  font-size:0.92rem;
+  font-weight:600;
+  color:var(--seller-muted);
+  margin-bottom:6px;
+}
+.page-seller-settings .optional{ font-weight:400; }
+
+.page-seller-settings .field input,
+.page-seller-settings .field textarea{
+  width:100%;
+  border:none;
+  background:var(--seller-paper);
+  border-radius:var(--seller-radius-btn);
+  padding:11px 12px;
+  font-size:1rem;
+  color:var(--seller-ink);
+  outline:none;
+  transition:background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.page-seller-settings .field input:focus,
+.page-seller-settings .field textarea:focus{
+  background:var(--white);
+  box-shadow:var(--focus-ring), var(--shadow-sm);
+}
+.page-seller-settings .field textarea{ resize:vertical; }
+
+.page-seller-settings .field-error{ margin:6px 0 0; font-size:0.86rem; color:#b3402c; }
+.page-seller-settings .field-error:empty{ display:none; }
+
+.page-seller-settings .settings-actions{ display:flex; justify-content:flex-end; }
+.page-seller-settings .btn-solid{
+  border:none;
+  border-radius:var(--seller-radius-btn);
+  padding:12px 28px;
+  font-size:0.98rem;
+  font-weight:600;
+  cursor:pointer;
+  background:var(--green);
+  color:var(--white);
+}
+.page-seller-settings .btn-solid:hover{ background:var(--green-deep); }
+.page-seller-settings .btn-solid:disabled{ opacity:0.6; cursor:wait; }
+
+.page-seller-settings .list-footnote{ margin:14px 4px 0; font-size:0.92rem; color:var(--seller-muted); }
+
+@media (max-width:560px){
+  .page-seller-settings .settings-card{ padding:16px; }
+  .page-seller-settings .settings-actions .btn-solid{ width:100%; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .page-seller-settings .field input,
+  .page-seller-settings .field textarea{ transition:none; }
+}

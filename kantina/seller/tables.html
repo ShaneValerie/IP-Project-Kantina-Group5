@@ -30,7 +30,7 @@
         </ul>
       </nav>
       <div class="sidebar-footer">
-        <button class="nav-item" data-panel="settings">Settings</button>
+        <a class="nav-item" href="settings.html">Settings</a>
         <a class="nav-item" href="login.html" id="sign-out">Sign out</a>
       </div>
     </aside>
@@ -73,8 +73,6 @@
         <p>Auto-released after 10 min. Repeat no-shows flagged on the student profile.</p>
       </div>
     </main>
-
-    <div class="panel-placeholder" id="panel-placeholder" hidden></div>
 
   </div>
 
@@ -320,22 +318,6 @@
       busy = false;
       load();
     }
-  });
-
-  const navList = document.getElementById("nav-list");
-  const sidebarFooter = document.querySelector(".sidebar-footer");
-  const content = document.getElementById("content");
-  const placeholder = document.getElementById("panel-placeholder");
-
-  [navList, sidebarFooter].forEach(container => {
-    container.addEventListener("click", (e) => {
-      const btn = e.target.closest(".nav-item[data-panel]");
-      if (!btn) return;
-
-      content.hidden = true;
-      placeholder.hidden = false;
-      placeholder.textContent = `${btn.textContent.trim()} is on its way — nothing to see here yet.`;
-    });
   });
 
   load();
