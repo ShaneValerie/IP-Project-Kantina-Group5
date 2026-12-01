@@ -2,7 +2,7 @@
 -- Kantina database (main app)
 -- Owns: users, orders and their status workflow, pickup slots,
 --       tables and reservations, payments, notifications, the menu
---       content (stalls, menu names/descriptions/photos, announcements)
+--       content (stalls, menu names/descriptions/photos)
 --       and the integration layer (outbox, webhook log).
 -- Price, stock and availability in menu_items are a local copy of the
 -- Kantina ERP item master, refreshed by ERP webhooks and the ERP sync.
@@ -86,18 +86,6 @@ CREATE TABLE menu_items (
   is_active     TINYINT(1)    NOT NULL DEFAULT 1,
   erp_synced_at DATETIME      NULL,
   KEY idx_menu_stall (stall_id, sort_order)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE announcements (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  title      VARCHAR(120) NOT NULL,
-  body       TEXT         NULL,
-  image_path VARCHAR(255) NULL,
-  link_url   VARCHAR(255) NULL,
-  starts_at  DATETIME     NULL,
-  ends_at    DATETIME     NULL,
-  sort_order INT          NOT NULL DEFAULT 0,
-  updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------- Tables & reservations ----------
@@ -337,10 +325,6 @@ INSERT INTO menu_items (sku, stall_id, type, section, name, description, photo_p
 ('GS-LIEMPO',     'grill-station','menu',  'Meals',   'Liempo with rice',        'Grilled pork belly with rice and atchara.',                                                        NULL,                 'GS-ADD-RICE',            3, 95, 14, 1, NOW(), NOW()),
 ('GS-INASAL',     'grill-station','menu',  'Meals',   'Chicken inasal with rice','Bacolod-style grilled chicken leg quarter with rice.',                                             NULL,                 'GS-ADD-RICE',            4, 99, 12, 1, NOW(), NOW()),
 ('GS-ADD-RICE',   'grill-station','addon', 'Add-ons', 'Extra rice',              'One more cup of rice.',                                                                            NULL,                 NULL,                     5, 15,  0, 0, NOW(), NOW());
-
-INSERT INTO announcements (id, title, body, image_path, link_url, starts_at, ends_at, sort_order, updated_at) VALUES
-(1, 'Skip the lunch rush',           'Pre-order before 11 AM and pick a pickup slot — your tray will be waiting at the counter.', NULL, 'home.html',    NULL, NULL, 1, NOW()),
-(2, 'Reserve a table for your group','Tables are held for 10 minutes past your start time, then released for others.',          NULL, 'reserve.html', NULL, NULL, 2, NOW());
 
 -- 40 tables in the Lawrence Bunzel Canteen, 4 columns x 10 rows
 INSERT INTO dining_tables (code, seats, row_no, col_no) VALUES

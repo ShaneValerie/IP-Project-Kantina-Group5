@@ -482,14 +482,6 @@ paths:
                   item: { $ref: '#/components/schemas/MenuItem' }
                   addons: { type: array, items: { type: object, properties: { sku: { type: string }, name: { type: string }, price: { type: number }, available: { type: boolean } } } }
         '404': { $ref: '#/components/responses/Error' }
-  /announcements:
-    get:
-      tags: [Catalog]
-      summary: Live announcements
-      security: []
-      responses:
-        '200': { description: OK }
-
   /pickup-slots:
     get:
       tags: [Ordering]

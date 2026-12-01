@@ -31,7 +31,6 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/stalls/{id}` | One stall | No |
 | GET | `/stalls/{id}/menu` | A stall's menu grouped by section (Kantina content + ERP price/stock) | No |
 | GET | `/menu-items/{sku}` | One menu item with its add-ons | No |
-| GET | `/announcements` | Home page announcements | No |
 | GET | `/pickup-slots` | Pickup times for a date and the stalls in the tray | No |
 | POST | `/orders` | Check out the tray (one order per stall, synced to the ERP) | Student |
 | GET | `/orders` | My orders (`?status=active` or `history`) | Student |
@@ -269,9 +268,6 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
   "addons": [ { "sku": "LS-ADD-RICE", "name": "Extra rice", "price": 15, "available": true },
               { "sku": "LS-ADD-EGG",  "name": "Fried egg",  "price": 12, "available": true } ] }
 ```
-
-### `GET /announcements`
-`{ "announcements": [ { "id": 1, "title": "Skip the lunch rush", "body": "…", "image_url": null, "link_url": "home.html" } ] }`
 
 ---
 
