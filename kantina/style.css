@@ -1306,3 +1306,13 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 .order-sidebar .tray-stall{ font-size:12px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.04em; margin:10px 0 4px; }
 .order-sidebar .tray-stall:first-of-type{ margin-top:0; }
 .page-item .item-stock{ margin:6px 0 0; font-size:13px; font-weight:600; color:#B54708; }
+
+/* ---------- Create account (signup.html, reuses the sign-in layout) ---------- */
+.page-signup .field{ margin-top:18px; }
+.page-signup .field:first-of-type{ margin-top:28px; }
+.field-optional{ font-weight:400; color:var(--ink-faint); }
+.field-hint{ margin:6px 0 0; font-size:12.5px; color:var(--ink-faint); }
+.field-error{ margin:6px 0 0; font-size:12.5px; color:#B42318; }
+.field-error:empty{ display:none; }
+.field input[aria-invalid="true"]{ border-color:#B42318; }
+.page-signup .signin-actions{ margin-top:28px; }

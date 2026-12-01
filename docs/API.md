@@ -209,6 +209,11 @@ Wrong password → `401 invalid_credentials`. Five wrong tries → `429 too_many
 
 ### `POST /auth/register`
 `{ "student_id": "24-10001", "name": "Juan Dela Cruz", "email": "juan@example.com", "password": "at-least-8", "program": "BS IT", "grad_year": 2028 }` → `201` with `token` + `user`.
+Used by the **Create account** page (`signup.html`). The answer is the same as a sign-in, so the student is signed in straight away.
+- `student_id` must look like `24-10001` (2 digits, a dash, 4–5 digits). `password` is 8–72 characters. `program` and `grad_year` are optional.
+- Student ID or email already used → `409 account_exists`, with `fields` saying which one:
+  `{ "student_id": "This student ID already has an account. Sign in instead." }`
+- Anything else wrong → `422 validation_error` with `fields`.
 
 ---
 

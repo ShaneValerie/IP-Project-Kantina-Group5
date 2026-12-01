@@ -32,11 +32,10 @@
 
       <div class="signin-actions">
         <button class="btn btn-primary" type="submit" id="signin-btn">Sign in</button>
-        <button class="btn btn-secondary" type="button" onclick="document.getElementById('signup-note').hidden = false">Create account</button>
+        <a class="btn btn-secondary" id="to-signup" href="signup.html">Create account</a>
       </div>
     </form>
 
-    <p class="signin-switch" id="signup-note" role="status" hidden>Sign-up isn&rsquo;t open yet. Sign in with your student ID for now.</p>
     <p class="signin-switch signin-demo">Demo account: <strong>21-0942</strong> · password <strong>kantina123</strong></p>
 
     <div class="signin-switch">
@@ -53,6 +52,9 @@
     location.replace(Auth.nextUrl('home.html'));
     return;
   }
+  // Keep ?next=… when switching to sign-up, so a new student still lands where they wanted.
+  document.getElementById('to-signup').href = 'signup.html' + location.search;
+
   var form = document.getElementById('signin-form');
   var errorEl = document.getElementById('signin-error');
   var button = document.getElementById('signin-btn');

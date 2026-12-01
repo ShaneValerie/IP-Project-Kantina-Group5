@@ -92,18 +92,36 @@ final class Auth
             'grad_year' => 'int|min:2020|max:2040',
         ]);
         $d['email'] = strtolower($d['email']);
-        if (Db::value('SELECT 1 FROM users WHERE student_id = ? OR email = ?', [$d['student_id'], $d['email']])) {
-            throw new HttpError(409, 'account_exists', 'An account with this student ID or email already exists.');
+        // Say which one is taken, so the sign-up page can show it under the right box.
+        $taken = [];
+        if (Db::value('SELECT 1 FROM users WHERE student_id = ?', [$d['student_id']])) {
+            $taken['student_id'] = 'This student ID already has an account. Sign in instead.';
         }
-        $id = Db::insert('users', [
-            'role' => 'student',
-            'student_id' => $d['student_id'],
-            'email' => $d['email'],
-            'name' => $d['name'],
-            'program' => $d['program'] ?? null,
-            'grad_year' => $d['grad_year'] ?? null,
-            'password_hash' => password_hash($d['password'], PASSWORD_DEFAULT),
-        ]);
+        if (Db::value('SELECT 1 FROM users WHERE email = ?', [$d['email']])) {
+            $taken['email'] = 'This email already has an account.';
+        }
+        if ($taken) {
+            throw new HttpError(409, 'account_exists', 'An account with this student ID or email already exists.', $taken);
+        }
+        try {
+            $id = Db::insert('users', [
+                'role' => 'student',
+                'student_id' => $d['student_id'],
+                'email' => $d['email'],
+                'name' => $d['name'],
+                'program' => $d['program'] ?? null,
+                'grad_year' => $d['grad_year'] ?? null,
+                // The raw password, not $d['password']: the 'string' rule trims spaces,
+                // but sign-in doesn't, so a password ending in a space would never match.
+                'password_hash' => password_hash((string) $req->body()['password'], PASSWORD_DEFAULT),
+            ]);
+        } catch (PDOException $e) {
+            // Two sign-ups with the same ID at the same moment: the UNIQUE key stops the second one.
+            if ($e->getCode() === '23000') {
+                throw new HttpError(409, 'account_exists', 'An account with this student ID or email already exists.');
+            }
+            throw $e;
+        }
         $user = Db::one('SELECT * FROM users WHERE id = ?', [$id]);
         return [['token' => self::token($user), 'user' => self::format($user)], 201];
     }
