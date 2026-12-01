@@ -46,7 +46,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | POST | `/reservations/{ref}/check-in` | Check in at the table | Student |
 | DELETE | `/reservations/{ref}` | Cancel a reservation | Student |
 | GET | `/me` | Profile, stats, favourite stalls and loyalty points | Student |
-| PATCH | `/me` | Update name, email or pickup alerts | Student |
+| PATCH | `/me` | Update name, email, course, graduation year or pickup alerts | Student |
 | POST / DELETE | `/me/favourites/{stallId}` | Add / remove a favourite stall | Student |
 | POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
 | GET | `/feedback` | My feedback, with the canteen's status and reply | Student |
@@ -412,7 +412,8 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
 ```
 `loyalty` is Kantina's copy of the student's points in Kantina CRM. It is updated when the CRM answers a completed order, and by the CRM's `customer.updated` webhook when an admin changes the points.
 ### `PATCH /me`
-Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`.
+Send any of `{ "name": "…", "email": "…", "notify_ready": false, "program": "BS Information Technology", "grad_year": 2027 }` → `{ "user": … }`.
+`program` (course, max 60) and `grad_year` (2020–2040) are optional; send `""` or `null` to clear them. Used by **Edit profile** on the Profile page.
 ### `POST /me/favourites/{stallId}` and `DELETE /me/favourites/{stallId}` → `{ "favourites": [ … ] }`
 
 ## Feedback (Kantina CRM tickets)
