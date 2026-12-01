@@ -1643,3 +1643,16 @@ button, input, textarea{ font-family:inherit; }
 .page-seller-orders .card__btn--danger:hover{ background:#952F1F; }
 .page-seller-orders .card__confirm--danger{ background:#FCE9E5; }
 .page-seller-orders .card__confirm--danger p{ color:#7A2416; }
+
+/* #82 / #88: amount to collect, the Not picked up button, and a button inside the toast */
+.page-seller-orders .card__collect{
+  margin:-6px 0 12px; padding:6px 10px; border-radius:8px;
+  background:var(--green-tint); color:var(--green); font-weight:700; font-size:0.92rem;
+}
+.page-seller-orders .card__btn + .card__btn--outline{ margin-top:8px; }
+.page-seller-app .toast{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.page-seller-app .toast[hidden]{ display:none; }
+.page-seller-app .toast__btn{
+  border:none; border-radius:8px; padding:6px 10px; cursor:pointer;
+  background:var(--yellow); color:var(--ink); font:inherit; font-weight:700;
+}
