@@ -147,7 +147,7 @@ final class Response
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Auth-Token, X-Api-Key, X-Kantina-Signature, X-Kantina-Event');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Auth-Token');
         header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');

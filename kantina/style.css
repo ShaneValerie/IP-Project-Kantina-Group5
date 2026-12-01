@@ -1230,7 +1230,7 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
   .page-home .stall-info{ flex-direction:column; align-items:flex-start; gap:8px; }
 }
 
-/* ── Help and feedback (feedback.html) · Kantina CRM ── */
+/* ── Help and feedback (feedback.html) · feedback tickets (CRM module) ── */
 .page-feedback .fb-chips{ flex-wrap:wrap; overflow:visible; margin-top:0; }
 .page-feedback .fb-chips .chip{ cursor:pointer; }
 .page-feedback .fb-optional{ font-weight:500; color:var(--ink-faint); }
