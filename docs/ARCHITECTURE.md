@@ -174,7 +174,7 @@ Every email is stored in the `notifications` table. Without an API key, the emai
 1. The sign-in page asks `GET /auth/google` whether Google sign-in is on, and gets the public **OAuth Client ID**.
 2. Google's button (Google Identity Services script) lets the student pick their Google account and gives the page an **ID token** (a JWT signed by Google).
 3. The page sends it to `POST /auth/google`. Kantina checks it with Google's **tokeninfo** API: real, made for our Client ID (`aud`), from Google (`iss`), not expired, email verified, and (optionally) from the school domain (`hd`).
-4. The verified email is matched to a student. A first-time student is asked for their student ID once, and the account is created.
+4. The verified email is matched to a student. For a first-time `@usc.edu.ph` account, the student ID is taken from the email (`22800098@usc.edu.ph` → `22800098`) and the account is created. Other accounts (e.g. Gmail) are asked for their student ID once.
 5. Kantina answers with its own JWT, exactly like a password sign-in.
 
 Without a Client ID in the config, the Google button is simply hidden.

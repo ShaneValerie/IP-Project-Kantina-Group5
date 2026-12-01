@@ -224,7 +224,8 @@ Used by the **Create account** page (`signup.html`). The answer is the same as a
 ### `POST /auth/google`
 Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Google (`https://oauth2.googleapis.com/tokeninfo`): it must be made for our Client ID, by Google, not expired, with a verified email, and from `allowed_domain` when one is set.
 - The email belongs to a student → `200 { "token": "…", "user": {…}, "created": false }` (same as `/auth/login`)
-- No account yet → `200 { "needs_student_id": true, "profile": { "name": "Maria Santos", "email": "maria@usc.edu.ph" } }`
+- A **`<8-digit ID>@usc.edu.ph`** account with no Kantina account yet → created straight away, with the student ID taken from the email (`22800098@usc.edu.ph` → `22800098`): `201 { "token", "user", "created": true }`. If that student ID already has a (password) account, it signs in to it, because Google proved the person owns the school email.
+- Any other account (e.g. Gmail) with no Kantina account yet → `200 { "needs_student_id": true, "profile": { "name": "Maria Santos", "email": "maria@gmail.com" } }`
 - Send again with `{ "credential": "…", "student_id": "24101234", "program": "BS IT" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
 
 | Error | When |
