@@ -114,7 +114,8 @@ sequenceDiagram
 ```
 
 - **Payment**: `POST /payments/{ref}/confirm` → orders become *paid* → outbox `erp.sales_order.pay` → ERP marks the sales order paid (it now counts as revenue).
-- **Counter payment**: the stall presses **Accept** → same *pay* message.
+- **Counter payment**: paid when the student picks the food up (the stall completes the order) → same *pay* message. No service fee on counter orders.
+- **Not picked up**: a ready order nobody collects becomes *unclaimed* (by the stall, 30 minutes after pickup, or automatically at the end of the day). Nothing is sent to the ERP: the stock was used.
 - **Cancel** (student, stall or expired payment) → outbox `erp.sales_order.cancel` → ERP puts the stock back.
 - ERP calls are **idempotent**: a repeated `POST /sales-orders` with the same `external_ref` returns the existing sales order, so retries never double-count.
 - Messages for one order are delivered **in order** (create → pay → cancel).

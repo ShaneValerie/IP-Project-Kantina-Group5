@@ -180,7 +180,7 @@ ls -la ~/kantina-g5.dcism.org/    # should list .htaccess, config.local.php, api
    cd ~/kantina-src
    php tests/smoke.php https://kantina-g5.dcism.org https://kantina-g5-erp.dcism.org https://kantina-g5-crm.dcism.org
    ```
-   Expect `105 passed`. If something fails, see [Troubleshooting](#troubleshooting).
+   Expect `119 passed`. If something fails, see [Troubleshooting](#troubleshooting).
 5. **Reset the demo data** (the test leaves a few orders behind): re-run the three install commands from step 6.
 6. **On a phone, on mobile data:** open `https://kantina-g5.dcism.org`, sign in as `21-0942`, place an order. On a laptop, move it through the store console (`/seller/login.html`, `stall-01`). Then go through the demo in the cheat sheet once.
 

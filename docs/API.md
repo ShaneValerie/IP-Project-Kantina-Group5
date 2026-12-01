@@ -275,8 +275,9 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 
 ## Ordering
 
-### `GET /pickup-slots?date=2026-11-28&stalls=lolas-silog,kape-kanto`
+### `GET /pickup-slots?date=2026-11-28&stalls=lolas-silog,kape-kanto&qty=3,1`
 `date` is optional: without it you get today, or tomorrow if today is over. `stalls` = the stalls in the tray (from `Cart.stallIds()`), so slots outside their hours or already full come back unavailable.
+`qty` is optional: how many items the tray has for each stall, in the same order as `stalls` (default 1 each). The kitchen capacity is counted in **food items**: each stall cooks up to **20 items per 15-minute slot** (`pickup.capacity_items_per_stall`). A slot is unavailable when the items already ordered for it plus this tray's would go over that. A bigger order still fits in an empty slot, so it gets that slot to itself. Send `qty` so a big tray only sees the times that can take it; otherwise `POST /orders` may answer `409 slot_full`.
 ```json
 { "date": "2026-11-28", "date_label": "Today",
   "days": [ { "date": "2026-11-28", "label": "Today" }, { "date": "2026-11-29", "label": "Tomorrow" }, { "date": "2026-11-30", "label": "Mon 30" } ],
@@ -303,7 +304,7 @@ The server recalculates every price and checks stock in the ERP before saying ye
 - `409 stall_closed`, `409 not_available`, `422 invalid_addon`.
 - `409 reservation_mismatch`: the table reservation isn't active, is for another day, or the pickup time doesn't fit it. Food for a table is picked up from **30 minutes before to 15 minutes after** the table time; once the student has checked in, until 15 minutes before the table time ends (`pickup_window` on the Reservation). The message says which times work, e.g. "Your table T-12 is at 12 PM, so pick up your food between 11:30 AM and 12:15 PM, or remove the table to order for takeout."
 
-GCash orders stay `pending` until `POST /payments/{ref}/confirm`. Counter orders stay `pending` until the stall presses **Accept**. Unpaid GCash checkouts are cancelled automatically after 15 minutes (checked whenever orders are read, including the tracking page).
+GCash orders stay `pending` until `POST /payments/{ref}/confirm`. **Counter orders are paid when picked up** (like cash on delivery): the stall can start cooking right away, and the order is marked paid (also in the ERP) when the stall completes it. Counter orders have **no service fee** (`service_fee: 0`). Unpaid GCash checkouts are cancelled automatically after 15 minutes (checked whenever orders are read, including the tracking page).
 
 **Checkout** (also returned by `GET /checkouts/{ref}`):
 ```json
@@ -338,7 +339,12 @@ Errors:
     "total": 100, "items_count": 1, "items_text": "1× Tapsilog", "payment_method": "gcash",
     "placed_at": "2026-11-28T11:04:00+08:00" } ] }
 ```
-`status`: `pending` → `paid` → `preparing` → `ready` → `completed`, or `cancelled`.
+`status`:
+- GCash: `pending` → `paid` → `preparing` → `ready` → `completed`
+- Counter: `pending` → `preparing` → `ready` → `completed` (paid at that moment)
+- `cancelled` (from `pending`, `paid` or `preparing`), or `unclaimed`: the food was ready but never picked up. A stall can close it 30 minutes after the pickup time, and anything still ready at the end of the pickup day closes by itself. No refund (the food was made), no loyalty points.
+
+Counter orders have `pay_at_pickup: true` until they are paid, and their `progress.total` is 4 (placed, preparing, ready, paid and picked up) instead of 5. When the stall cancels an order, or it is cancelled because the payment expired or the ERP ran out of stock, the student gets an email with the reason and the refund if one is owed (not when they cancel it themselves).
 
 **Refunds.** When an order is cancelled after it was paid (by the student, the stall, or because the ERP ran out of stock), it gets a `refund`:
 ```json
@@ -350,7 +356,7 @@ Errors:
             "text": "₱105 refunded on Nov 28, 1:10 PM" }
 ```
 `refund` is `null` when nothing is owed (the order wasn't paid). The amount is the order's price, plus the ₱5 service fee when it is the **last** order of a paid GCash checkout to be cancelled, so a student whose whole checkout is cancelled gets back everything they paid. Counter orders never include the fee (the stall only collected the food price). `refund_due` is `true` only while the refund is still owed.
-`status_label`: `Awaiting payment` / `Pay at counter` / `Paid` / `Preparing` / `Ready` / `Done` / `Cancelled`.
+`status_label`: `Awaiting payment` / `Pay at pickup` / `Paid` / `Preparing` / `Ready` / `Done` / `Cancelled` / `Not picked up`.
 
 ### `GET /orders/{ref}` (tracking page, poll every 5 s)
 An unpaid GCash order whose 15 minutes have passed is cancelled first, so the tracking page shows it as cancelled on its next refresh (`GET /checkouts/{ref}` does the same).
@@ -472,16 +478,27 @@ The CRM's reply and status arrive with the `ticket.updated` webhook. A new reply
   "orders": [
     { "id": 90214, "ref": "KTN-90214", "status": "preparing", "customer": "Ana R.",
       "items_text": "1× Tapsilog", "items": [ { "name": "Tapsilog", "qty": 1, "addons": ["Extra rice"], "note": "no onions" } ],
-      "total": 100, "payment_method": "gcash", "paid": true, "can_accept": false,
+      "total": 100, "payment_method": "gcash", "paid": true,
+      "pay_at_pickup": false, "collect": 0,                 // counter order not paid yet: true, and the amount to collect
+      "can_accept": false, "can_start": false, "can_cancel": true,
+      "can_mark_unclaimed": false, "unclaimed_from": null,  // ready orders: when "Not picked up" becomes allowed
+      "is_today": true,
       "pickup_date": "2026-11-28", "pickup_day": "Today", "pickup_time": "11:30", "table": "T-12",
       "placed_at": "…", "status_changed_at": "…", "minutes_in_status": 3, "minutes_until_pickup": 12 } ] }
 ```
 Includes orders completed today (`status: "completed"`) so the board can show them. Hide them if you don't need them.
 
 ### `PATCH /seller/orders/{id}/status`
-`{ "status": "paid" }`: **Accept** (cash received; counter orders only, so `can_accept: true`).
-Then `"preparing"` (**Start**), `"ready"` (**Mark ready**, which emails the student), `"completed"` (**Complete**, which adds the order to the student's history in Kantina CRM), or `"cancelled"`.
-Wrong order of steps → `409 invalid_transition`. Accepting an unpaid GCash order → `409 awaiting_online_payment`.
+| `status` | Button | Allowed from |
+|---|---|---|
+| `"preparing"` | **Start** | `paid`, or `pending` for a counter order (`can_start`) |
+| `"ready"` | **Mark ready** (emails the student) | `preparing`: any order, in any order |
+| `"completed"` | **Complete** / for an unpaid counter order **Paid and picked up**: also records the payment in Kantina and the ERP | `ready` |
+| `"cancelled"` | **Cancel** (emails the student; a paid order gets a refund) | `pending`, `paid`, `preparing` (`can_cancel`) |
+| `"unclaimed"` | **Not picked up** | `ready`, from 30 minutes after the pickup time (`can_mark_unclaimed`) |
+| `"paid"` | **Accept** (old flow: take the cash first) | `pending` counter order (`can_accept`) |
+
+Errors: wrong order of steps → `409 invalid_transition`; starting or accepting an unpaid GCash order → `409 awaiting_online_payment`; "Not picked up" too early → `409 too_early` (the message says from what time).
 
 ### `GET /seller/menu`
 ```json

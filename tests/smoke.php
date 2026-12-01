@@ -300,6 +300,70 @@ http('POST', "$K/seller/refunds/" . ($cOrder['id'] ?? 0), ['note' => 'smoke test
 http('POST', "$K/seller/refunds/{$rSilog['id']}", ['note' => 'smoke test'], bearer($staff1));
 http('POST', "$K/seller/refunds/$keepRefundId", ['note' => 'smoke test'], bearer($staff1));
 
+// ------------------------------------------------------------------ pay at pickup, not picked up, stall cancels
+section('Pay at pickup (counter orders), not picked up, stall cancels');
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+$pc = $b['checkout'] ?? [];
+$pcOrder = $pc['orders'][0] ?? [];
+check('counter order has no service fee', $s === 201 && ($pc['service_fee'] ?? null) == 0 && ($pc['total'] ?? null) == ($pcOrder['subtotal'] ?? -1), json_encode([$pc['service_fee'] ?? null, $pc['total'] ?? null]));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+check('the stall starts a counter order before it is paid', $s === 200 && ($b['order']['status'] ?? '') === 'preparing'
+    && ($b['order']['pay_at_pickup'] ?? false) === true && ($b['order']['collect'] ?? null) == ($pcOrder['subtotal'] ?? -1), json_encode($b['order'] ?? "HTTP $s"));
+http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'ready'], bearer($staff1));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'unclaimed'], bearer($staff1));
+check('"not picked up" before 30 minutes after pickup is refused (409 too_early)', $s === 409 && ($b['error']['code'] ?? '') === 'too_early', ($b['error']['code'] ?? '') . " HTTP $s");
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'completed'], bearer($staff1));
+check('picked up: the order is paid now', $s === 200 && ($b['order']['paid'] ?? false) === true && ($b['order']['collect'] ?? 1) == 0, json_encode($b['order'] ?? "HTTP $s"));
+[$s, $so] = http('GET', "$E/sales-orders/" . ($pcOrder['ref'] ?? 'none'), null, ['X-Api-Key' => $ERP_KEY]);
+check('the ERP sales order is paid when it is picked up', ($so['sales_order']['status'] ?? '') === 'paid', $so['sales_order']['status'] ?? "HTTP $s");
+[$s, $b] = http('GET', "$K/orders/" . ($pcOrder['ref'] ?? 'none'), null, bearer($student));
+$last = end($b['order']['timeline']);
+check('tracking shows payment as the last step', ($b['order']['payment_status'] ?? '') === 'paid' && ($last['title'] ?? '') === 'Paid and picked up', json_encode($last));
+
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
+$gc = $b['checkout'] ?? [];
+[$s] = http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+check('an unpaid GCash order can\'t be started (409)', $s === 409, "HTTP $s");
+http('POST', "$K/payments/" . ($gc['ref'] ?? 'none') . '/confirm', ['result' => 'authorized'], bearer($student));
+http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'cancelled'], bearer($staff1));
+check('the stall can cancel while preparing (e.g. ran out of an ingredient)', $s === 200 && ($b['order']['status'] ?? '') === 'cancelled', "HTTP $s");
+[$s, $b] = http('GET', "$K/integrations/status", null, bearer($staff1));
+$mailed = false;
+foreach ($b['notifications'] ?? [] as $n) {
+    $mailed = $mailed || ($n['kind'] === 'order_cancelled' && str_contains($n['subject'], '#' . ($gc['orders'][0]['id'] ?? 'x')));
+}
+check('the student is emailed when the stall cancels', $mailed, json_encode(array_slice($b['notifications'] ?? [], 0, 2)));
+http('POST', "$K/seller/refunds/" . ($gc['orders'][0]['id'] ?? 0), ['note' => 'smoke test'], bearer($staff1));
+
+// ------------------------------------------------------------------ kitchen capacity (items, not orders)
+section('Pickup slots count food items');
+$capSku = 'KK-ICED-COFFEE';
+$tomorrowCap = date('Y-m-d', strtotime('+1 day'));
+[$s, $p] = http('GET', "$E/products/$capSku", null, ['X-Api-Key' => $ERP_KEY]);
+if ((int) ($p['product']['stock'] ?? 0) < 25) {
+    http('POST', "$E/stock-adjustments", ['sku' => $capSku, 'qty_change' => 30, 'note' => 'smoke test restock'], ['X-Api-Key' => $ERP_KEY]);
+    sleep(1);
+}
+$slotFree = function (string $time, int $qty) use ($K, $tomorrowCap): ?bool {
+    [, $b] = http('GET', "$K/pickup-slots?stalls=kape-kanto&qty=$qty&date=$tomorrowCap");
+    foreach ($b['periods'] ?? [] as $per) {
+        foreach ($per['slots'] as $sl) {
+            if ($sl['time'] === $time) return $sl['available'];
+        }
+    }
+    return null;
+};
+check('an empty slot takes a big order (20 drinks)', $slotFree('18:45', 20) === true, json_encode($slotFree('18:45', 20)));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $capSku, 'qty' => 20]], 'pickup_date' => $tomorrowCap, 'pickup_time' => '18:45', 'payment_method' => 'counter'], bearer($student2));
+$big = $b['checkout']['orders'][0]['ref'] ?? null;
+check('20 drinks ordered for one slot', $s === 201 && $big, json_encode($b['error'] ?? "HTTP $s"));
+check('that slot is now full, even for 1 more item', $slotFree('18:45', 1) === false, json_encode($slotFree('18:45', 1)));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $capSku, 'qty' => 1]], 'pickup_date' => $tomorrowCap, 'pickup_time' => '18:45', 'payment_method' => 'counter'], bearer($student));
+check('ordering into it is refused (409 slot_full)', $s === 409 && ($b['error']['code'] ?? '') === 'slot_full', ($b['error']['code'] ?? '') . " HTTP $s");
+http('POST', "$K/orders/$big/cancel", null, bearer($student2));
+check('after cancelling, the slot is free again', $slotFree('18:45', 1) === true);
+
 // ------------------------------------------------------------------ menu editing
 section('Store console menu editing (content → Kantina, price → ERP)');
 [$s, $b] = http('GET', "$K/menu-items/$sku");

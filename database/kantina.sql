@@ -157,7 +157,7 @@ CREATE TABLE orders (
   checkout_id       INT UNSIGNED  NOT NULL,
   user_id           INT UNSIGNED  NOT NULL,
   stall_id          VARCHAR(40)   NOT NULL,
-  status            ENUM('pending','paid','preparing','ready','completed','cancelled') NOT NULL DEFAULT 'pending',
+  status            ENUM('pending','paid','preparing','ready','completed','cancelled','unclaimed') NOT NULL DEFAULT 'pending',   -- unclaimed: ready but never picked up
   subtotal          DECIMAL(10,2) NOT NULL,
   pickup_date       DATE          NOT NULL,
   pickup_time       TIME          NOT NULL,
@@ -252,7 +252,7 @@ CREATE TABLE feedback (
 CREATE TABLE notifications (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id     INT UNSIGNED NULL,
-  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, reservation_confirmed, reservation_reminder, feedback_reply
+  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, order_cancelled, reservation_confirmed, reservation_reminder, feedback_reply
   to_email    VARCHAR(120) NOT NULL,
   subject     VARCHAR(200) NOT NULL,
   body        TEXT         NOT NULL,

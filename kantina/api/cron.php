@@ -20,6 +20,7 @@ foreach (['Support', 'Auth', 'Clients', 'Catalog', 'Outbox', 'Orders', 'Reservat
 }
 
 Orders::expireUnpaid();
+Orders::closeUnclaimed();
 Reservations::housekeeping(20);   // up to 20 reminder emails per run
 $results = Outbox::process(null, 50);
 $sent = count(array_filter($results, fn($r) => $r['status'] === 'sent'));

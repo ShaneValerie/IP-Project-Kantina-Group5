@@ -29,7 +29,8 @@ return [
     'pickup' => [
         'slot_minutes' => 15,
         'lead_minutes' => 10,               // earliest pickup = now + 10 minutes
-        'capacity_per_stall' => 8,          // orders per stall per 15-minute slot
+        'capacity_items_per_stall' => 20,   // food items a stall can cook per 15-minute slot (a bigger order gets an empty slot)
+        'unclaimed_after_minutes' => 30,    // a Ready order can be closed as "not picked up" this long after its pickup time
         'periods' => [
             ['name' => 'Morning',   'from' => '07:00', 'to' => '11:00'],
             ['name' => 'Lunch',     'from' => '11:00', 'to' => '13:00'],
