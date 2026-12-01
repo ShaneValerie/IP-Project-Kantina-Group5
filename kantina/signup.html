@@ -26,7 +26,7 @@
       </div>
       <div class="field">
         <label for="su-id">Student ID</label>
-        <input id="su-id" type="text" placeholder="e.g. 24-10001" autocomplete="username" inputmode="numeric" maxlength="8" required>
+        <input id="su-id" type="text" placeholder="e.g. 24101234" autocomplete="username" inputmode="numeric" maxlength="8" required>
         <p class="field-error" data-error="student_id"></p>
       </div>
       <div class="field">
@@ -110,7 +110,7 @@
   function check(v) {
     var errors = {};
     if (v.name.length < 2) errors.name = 'Enter your full name.';
-    if (!/^\d{2}-\d{4,5}$/.test(v.student_id)) errors.student_id = 'Use the format on your ID, e.g. 24-10001.';
+    if (!/^\d{8}$/.test(v.student_id)) errors.student_id = 'Your student ID is 8 digits, e.g. 24101234.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errors.email = 'Enter a valid email address.';
     if (v.password.length < 8) errors.password = 'Use at least 8 characters.';
     if (v.confirm !== v.password) errors.confirm = 'The passwords don’t match.';

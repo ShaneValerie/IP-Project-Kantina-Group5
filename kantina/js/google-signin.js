@@ -26,7 +26,7 @@
     '  <p class="field-hint" id="google-email"></p>' +
     '  <div class="field">' +
     '    <label for="g-id">Student ID</label>' +
-    '    <input id="g-id" type="text" placeholder="e.g. 24-10001" inputmode="numeric" maxlength="8" required>' +
+    '    <input id="g-id" type="text" placeholder="e.g. 24101234" inputmode="numeric" maxlength="8" required>' +
     '    <p class="field-error" data-gerror="student_id"></p>' +
     '  </div>' +
     '  <div class="field">' +
@@ -79,8 +79,8 @@
     e.preventDefault();
     var studentId = document.getElementById('g-id').value.trim();
     var program = document.getElementById('g-program').value.trim();
-    if (!/^\d{2}-\d{4,5}$/.test(studentId)) {
-      showFieldErrors({ student_id: 'Use the format on your ID, e.g. 24-10001.' });
+    if (!/^\d{8}$/.test(studentId)) {
+      showFieldErrors({ student_id: 'Your student ID is 8 digits, e.g. 24101234.' });
       return;
     }
     showFieldErrors(null);

@@ -79,7 +79,7 @@ final class GoogleAuth
 
         // 3. Second step: create the student account, then sign in.
         $d = Validator::check($body, [
-            'student_id' => 'required|string|regex:/^\d{2}-\d{4,5}$/',
+            'student_id' => 'required|string|regex:/^\d{8}$/',
             'program' => 'string|max:60',
         ]);
         if (Db::value('SELECT 1 FROM users WHERE student_id = ?', [$d['student_id']])) {
