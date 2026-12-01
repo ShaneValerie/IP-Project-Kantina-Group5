@@ -8,10 +8,8 @@ require_once __DIR__ . '/Db.php';
 require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/Router.php';
 require_once __DIR__ . '/HttpClient.php';
-require_once __DIR__ . '/Signature.php';
 require_once __DIR__ . '/Validator.php';
 require_once __DIR__ . '/Jwt.php';
-require_once __DIR__ . '/WebhookSender.php';
 
 date_default_timezone_set('Asia/Manila');
 

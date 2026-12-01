@@ -1,7 +1,7 @@
 <?php
 /**
- * JSON HTTP client (cURL) used for calls between Kantina, the ERP, the CRM
- * and external services. Never throws on HTTP errors — check ['ok'].
+ * JSON HTTP client (cURL) for the external APIs (Brevo, Google, goQR.me).
+ * Never throws on HTTP errors — check ['ok'].
  */
 final class HttpClient
 {
