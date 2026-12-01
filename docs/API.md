@@ -423,7 +423,7 @@ The reservation becomes `cancelled`. Food already ordered for the table is **not
   "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 } }
 ```
 ### `PATCH /me`
-Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`. Used by **Edit profile** on the Profile page.
+Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`. Used by the **Pickup alerts** toggle on the Profile page.
 
 ## QR codes (external QR code API)
 
