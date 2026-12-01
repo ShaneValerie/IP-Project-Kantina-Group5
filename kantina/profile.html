@@ -49,9 +49,6 @@
 
       <div class="prof-cols">
         <div class="prof-col">
-          <h2 class="section-label">Favourite stalls</h2>
-          <div class="fav-grid" id="fav-grid"></div>
-
           <h2 class="section-label prof-support-label">Support</h2>
           <div class="prof-group prof-support">
             <a class="prof-row" href="feedback.html">
@@ -154,7 +151,7 @@
 <script src="js/qr.js"></script>
 <script src="app.js"></script>
 <script>
-// Profile: GET /me for the name, program, student ID, counts and favourite stalls.
+// Profile: GET /me for the name, program, student ID and counts.
 // Pickup alerts → PATCH /me {notify_ready}; Sign out → Auth.logout().
 (function () {
   Auth.requireStudent();
@@ -166,7 +163,6 @@
     if (me) Qr.show(document.getElementById('id-qr'), me.student_id, 'QR code for student ID ' + me.student_id);
   });
   const toggle = document.getElementById('notif-toggle');
-  const PLACEHOLDER = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 3v8a2.5 2.5 0 0 0 2.5 2.5V21M4 3v5M6.5 3v5M4 6.5h2.5M15 3c-1.6 1-1.6 3.5-1.6 5.2 0 1.4.7 2.3 1.6 2.6V21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function setToggle(on) {
     toggle.setAttribute('aria-pressed', String(on));
@@ -264,9 +260,6 @@
       set('prof-orders', o + (o === 1 ? ' order' : ' orders') + ' this term');
       set('prof-rsv', r ? r + ' upcoming' : 'None coming up');
       setToggle(!!u.notify_ready);
-      document.getElementById('fav-grid').innerHTML = res.favourites.map(f =>
-        `<a class="fav-card" href="stall.html?id=${encodeURIComponent(f.id)}">${f.photo_url ? `<img class="photo-img" src="${escapeHtml(f.photo_url)}" alt="" loading="lazy">` : PLACEHOLDER}<span>${escapeHtml(f.name)}</span></a>`
-      ).join('') + '<a class="fav-card fav-add" href="home.html">+ Add</a>';
     })
     .catch(err => { set('prof-name', 'Couldn\u2019t load your profile'); showToast(err.message); });
 

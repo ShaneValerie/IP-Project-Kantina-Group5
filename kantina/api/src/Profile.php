@@ -1,6 +1,6 @@
 <?php
 /**
- * The signed-in student's profile, preferences and favourite stalls.
+ * The signed-in student's profile and preferences.
  */
 final class Profile
 {
@@ -8,8 +8,6 @@ final class Profile
     {
         $r->get('/me', [self::class, 'show'], [Auth::student()]);
         $r->patch('/me', [self::class, 'update'], [Auth::student()]);
-        $r->post('/me/favourites/{stallId}', [self::class, 'addFavourite'], [Auth::student()]);
-        $r->delete('/me/favourites/{stallId}', [self::class, 'removeFavourite'], [Auth::student()]);
     }
 
     public static function show(Request $req): array
@@ -31,7 +29,6 @@ final class Profile
                     [$uid]
                 ),
             ],
-            'favourites' => self::favourites($uid),
         ];
     }
 
@@ -78,30 +75,5 @@ final class Profile
             Db::exec('UPDATE users SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
         }
         return ['user' => Auth::format(Db::one('SELECT * FROM users WHERE id = ?', [$req->user['id']]))];
-    }
-
-    public static function addFavourite(Request $req): array
-    {
-        $stall = Catalog::stall($req->params['stallId']);
-        Db::exec('INSERT IGNORE INTO favourites (user_id, stall_id) VALUES (?, ?)', [$req->user['id'], $stall['id']]);
-        return ['favourites' => self::favourites($req->user['id'])];
-    }
-
-    public static function removeFavourite(Request $req): array
-    {
-        Db::exec('DELETE FROM favourites WHERE user_id = ? AND stall_id = ?', [$req->user['id'], $req->params['stallId']]);
-        return ['favourites' => self::favourites($req->user['id'])];
-    }
-
-    private static function favourites(int $uid): array
-    {
-        return array_map(fn($s) => [
-            'id' => $s['id'],
-            'name' => $s['name'],
-            'photo_url' => Catalog::mediaUrl($s['photo_path']),
-        ], Db::all(
-            'SELECT s.id, s.name, s.photo_path FROM favourites f JOIN stalls s ON s.id = f.stall_id WHERE f.user_id = ? ORDER BY f.created_at',
-            [$uid]
-        ));
     }
 }

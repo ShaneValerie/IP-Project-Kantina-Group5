@@ -46,9 +46,8 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | POST | `/reservations/{ref}/check-in` | Check in at the table | Student |
 | DELETE | `/reservations/{ref}` | Cancel a reservation | Student |
 | GET | `/qr` | A real QR code for a reference (from the QR code API) | Yes |
-| GET | `/me` | Profile, stats and favourite stalls | Student |
+| GET | `/me` | Profile and stats | Student |
 | PATCH | `/me` | Update name, email, course, graduation year or pickup alerts | Student |
-| POST / DELETE | `/me/favourites/{stallId}` | Add / remove a favourite stall | Student |
 | POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
 | GET | `/feedback` | My feedback, with the canteen's status and reply | Student |
 | GET | `/seller/orders` | Orders board for the staff member's stall | Staff |
@@ -401,13 +400,11 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
 ### `GET /me`
 ```json
 { "user": { …User… },
-  "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 },
-  "favourites": [ { "id": "lolas-silog", "name": "Lola's Silog", "photo_url": "…" } ] }
+  "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 } }
 ```
 ### `PATCH /me`
 Send any of `{ "name": "…", "email": "…", "notify_ready": false, "program": "BS Information Technology", "grad_year": 2027 }` → `{ "user": … }`.
 `program` (course, max 60) and `grad_year` (2020–2040) are optional; send `""` or `null` to clear them. Used by **Edit profile** on the Profile page.
-### `POST /me/favourites/{stallId}` and `DELETE /me/favourites/{stallId}` → `{ "favourites": [ … ] }`
 
 ## QR codes (external QR code API)
 
