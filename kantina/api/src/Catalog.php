@@ -1,9 +1,9 @@
 <?php
 /**
- * Catalog: stalls, menus and announcements.
+ * Catalog: stalls and menus.
  *
  * Kantina owns the menu content (stalls, names, descriptions, photos,
- * sections, add-ons, announcements) and staff edit it in the store console.
+ * sections, add-ons) and staff edit it in the store console.
  * Price, stock and availability come from the Kantina ERP item master,
  * joined by SKU. The ERP copy is refreshed by ERP webhooks (instant) and by
  * a full sync (POST /integrations/erp/sync), so pages never wait on the ERP
@@ -17,7 +17,6 @@ final class Catalog
         $r->get('/stalls/{id}', fn(Request $q) => ['stall' => self::formatStall(self::stall($q->params['id']))]);
         $r->get('/stalls/{id}/menu', [self::class, 'stallMenu']);
         $r->get('/menu-items/{sku}', [self::class, 'showItem']);
-        $r->get('/announcements', [self::class, 'announcements']);
     }
 
     // ================================================================ reading
@@ -60,18 +59,6 @@ final class Catalog
         $item = self::formatItem($row, $stall);
         $item['stall'] = ['id' => $stall['id'], 'name' => $stall['name'], 'accepts_orders' => $stall['accepts_orders'], 'is_open' => $stall['is_open']];
         return ['item' => $item, 'addons' => self::addonsFor($row, $stall)];
-    }
-
-    public static function announcements(): array
-    {
-        $rows = Db::all('SELECT * FROM announcements WHERE (starts_at IS NULL OR starts_at <= NOW()) AND (ends_at IS NULL OR ends_at >= NOW()) ORDER BY sort_order, id');
-        return ['announcements' => array_map(fn($a) => [
-            'id' => (int) $a['id'],
-            'title' => $a['title'],
-            'body' => $a['body'],
-            'image_url' => self::mediaUrl($a['image_path']),
-            'link_url' => $a['link_url'],
-        ], $rows)];
     }
 
     // ================================================================ lookups

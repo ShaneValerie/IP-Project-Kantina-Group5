@@ -9,7 +9,7 @@ Kantina is made of **three separate systems that talk to each other over REST AP
 
 | App | Folder | What it owns | Database |
 |---|---|---|---|
-| **Kantina** (student app + store console + REST API) | `kantina/` | users, orders, pickup slots, tables & reservations, payments, notifications, menu content (stalls, descriptions, photos, announcements) | `kantina` |
+| **Kantina** (student app + store console + REST API) | `kantina/` | users, orders, pickup slots, tables & reservations, payments, notifications, menu content (stalls, descriptions, photos) | `kantina` |
 | **Kantina ERP** (inventory & sales ledger) | `erp/` | item master (SKU, price, stock), stock movements, sales orders, sales reports | `kantina_erp` |
 | **Kantina CRM** (customer relationship management) | `crm/` | customer records, order history, feedback tickets | `kantina_crm` |
 

@@ -46,8 +46,6 @@
 
   <div class="scroll">
     <div class="home-body">
-      <div id="announcement"></div>
-
       <a class="reserve-banner" href="reserve.html">
         <div class="icon-wrap">
           <svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9.5h17M8 3v3.5M16 3v3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -91,8 +89,8 @@
 <script src="js/api.js"></script>
 <script src="app.js"></script>
 <script>
-// Home: stalls, category chips and the announcement come from the API
-// (GET /stalls, GET /announcements). Chips filter the list without another request.
+// Home: stalls and category chips come from the API (GET /stalls).
+// Chips filter the list without another request.
 (function () {
   const user = Auth.requireStudent();
 
@@ -179,21 +177,6 @@
       countEl.textContent = '';
       listEl.innerHTML = `<p class="load-msg">${escapeHtml(err.message)}</p>`;
     });
-
-  // Optional: the newest announcement, styled like the reserve banner.
-  Api.get('/announcements')
-    .then(res => {
-      const a = res.announcements[0];
-      if (!a) return;
-      const link = a.link_url && /^[\w\-./?=&#]+$/.test(a.link_url) && !a.link_url.startsWith('//') && a.link_url !== 'home.html' ? a.link_url : '';
-      const body = `
-        <div class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5M12 8h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
-        <div class="text"><strong>${escapeHtml(a.title)}</strong><span>${escapeHtml(a.body)}</span></div>`;
-      document.getElementById('announcement').innerHTML = link
-        ? `<a class="reserve-banner announce" href="${escapeHtml(link)}">${body}</a>`
-        : `<div class="reserve-banner announce">${body}</div>`;
-    })
-    .catch(() => { /* announcements are optional */ });
 })();
 </script>
 </body>
