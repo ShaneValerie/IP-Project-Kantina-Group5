@@ -34,7 +34,6 @@
     <div class="prof-avatar" id="prof-avatar" aria-hidden="true"></div>
     <div>
       <h2 id="prof-name">Loading…</h2>
-      <p id="prof-program"></p>
     </div>
   </div>
   <div class="prof-id">
@@ -126,21 +125,6 @@
       <input id="ed-name" type="text" autocomplete="name" maxlength="120" required>
       <p class="field-error" data-edit-error="name"></p>
     </div>
-    <div class="field">
-      <label for="ed-program">Course <span class="field-optional">(optional)</span></label>
-      <input id="ed-program" type="text" placeholder="e.g. BS Information Technology" maxlength="60" list="course-list">
-      <datalist id="course-list">
-        <option value="BS Computer Science"><option value="BS Information Technology"><option value="BS Information Systems">
-        <option value="BS Computer Engineering"><option value="BS Civil Engineering"><option value="BS Accountancy">
-        <option value="BS Nursing"><option value="BS Psychology"><option value="AB Communication">
-      </datalist>
-      <p class="field-error" data-edit-error="program"></p>
-    </div>
-    <div class="field">
-      <label for="ed-year">Graduation year <span class="field-optional">(optional)</span></label>
-      <input id="ed-year" type="number" inputmode="numeric" min="2020" max="2040" placeholder="e.g. 2027">
-      <p class="field-error" data-edit-error="grad_year"></p>
-    </div>
     <div class="edit-actions">
       <button class="btn btn-secondary" type="button" id="edit-cancel">Cancel</button>
       <button class="btn btn-primary" type="submit" id="edit-save">Save</button>
@@ -151,7 +135,7 @@
 <script src="js/qr.js"></script>
 <script src="app.js"></script>
 <script>
-// Profile: GET /me for the name, program, student ID and counts.
+// Profile: GET /me for the name, student ID and counts.
 // Pickup alerts → PATCH /me {notify_ready}; Sign out → Auth.logout().
 (function () {
   Auth.requireStudent();
@@ -170,28 +154,13 @@
   }
 
 
-  // ---------- course line under the name ----------
   let me = null;   // the student as last loaded or saved
-  function showProgram(u) {
-    me = u;
-    const el = document.getElementById('prof-program');
-    const text = [u.program, u.grad_year].filter(Boolean).join(' \u00b7 ');
-    if (u.program) {
-      el.textContent = text;
-    } else {
-      // No course yet (e.g. signed up with Google): offer to add it.
-      el.innerHTML = (text ? escapeHtml(text) + ' \u00b7 ' : '') + '<button class="prof-add-course" type="button">+ Add your course</button>';
-      el.querySelector('button').addEventListener('click', () => openEdit('ed-program'));
-    }
-  }
 
-  // ---------- Edit profile: name, course, graduation year → PATCH /me ----------
+  // ---------- Edit profile: name → PATCH /me ----------
   const editDialog = document.getElementById('edit-dialog');
   const editForm = document.getElementById('edit-form');
   const ed = {
     name: document.getElementById('ed-name'),
-    program: document.getElementById('ed-program'),
-    grad_year: document.getElementById('ed-year'),
   };
   const editSave = document.getElementById('edit-save');
 
@@ -204,8 +173,6 @@
   function openEdit(focusId) {
     if (!me) return;
     ed.name.value = me.name || '';
-    ed.program.value = me.program || '';
-    ed.grad_year.value = me.grad_year || '';
     showEditErrors(null);
     editDialog.showModal();
     document.getElementById(focusId || 'ed-name').focus();
@@ -216,19 +183,13 @@
   editForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = ed.name.value.trim();
-    const program = ed.program.value.trim();
-    const year = ed.grad_year.value.trim();
     const errors = {};
     if (name.length < 2) errors.name = 'Enter your name.';
-    if (year && !(/^\d{4}$/.test(year) && +year >= 2020 && +year <= 2040)) errors.grad_year = 'Enter a year from 2020 to 2040.';
     showEditErrors(errors);
     if (Object.keys(errors).length) return;
 
-    // Send only what changed; "" clears the course or year.
     const changes = {};
     if (name !== me.name) changes.name = name;
-    if (program !== (me.program || '')) changes.program = program;
-    if (year !== String(me.grad_year || '')) changes.grad_year = year === '' ? '' : Number(year);
     if (!Object.keys(changes).length) { editDialog.close(); return; }
 
     editSave.disabled = true;
@@ -238,7 +199,7 @@
         set('prof-name', u.name);
         set('prof-avatar', u.initials);
         set('id-name', u.name);
-        showProgram(u);
+        me = u;
         Auth.save(Auth.token(), u);   // so Home greets them with the new name
         editDialog.close();
         showToast('Profile saved');
@@ -252,7 +213,7 @@
       const u = res.user;
       set('prof-avatar', u.initials);
       set('prof-name', u.name);
-      showProgram(u);
+      me = u;
       set('prof-sid', u.student_id);
       set('id-name', u.name);
       set('id-sub', 'Student ID ' + u.student_id);

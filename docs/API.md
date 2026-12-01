@@ -46,7 +46,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | DELETE | `/reservations/{ref}` | Cancel a reservation | Student |
 | GET | `/qr` | A real QR code for a reference (from the QR code API) | Yes |
 | GET | `/me` | Profile and stats | Student |
-| PATCH | `/me` | Update name, email, course, graduation year or pickup alerts | Student |
+| PATCH | `/me` | Update name, email or pickup alerts | Student |
 | POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
 | GET | `/feedback` | My feedback, with the canteen's status and reply | Student |
 | GET | `/seller/orders` | Orders board for the staff member's stall | Staff |
@@ -190,7 +190,7 @@ Every webhook is saved first (`crm_webhook_deliveries`), so one that Kantina did
 // 200
 { "token": "eyJhbGciOi…",
   "user": { "id": 1, "role": "student", "name": "Ana Reyes", "first_name": "Ana", "initials": "AR",
-            "student_id": "21-0942", "email": "ana.reyes@example.com", "program": "BS CS", "grad_year": 2027, "notify_ready": true } }
+            "student_id": "21-0942", "email": "ana.reyes@example.com", "notify_ready": true } }
 ```
 Wrong password → `401 invalid_credentials`. Five wrong tries → `429 too_many_attempts` for 10 minutes.
 
@@ -203,9 +203,9 @@ Wrong password → `401 invalid_credentials`. Five wrong tries → `429 too_many
 ```
 
 ### `POST /auth/register`
-`{ "student_id": "24101234", "name": "Juan Dela Cruz", "email": "juan@example.com", "password": "at-least-8", "program": "BS IT", "grad_year": 2028 }` → `201` with `token` + `user`.
+`{ "student_id": "24101234", "name": "Juan Dela Cruz", "email": "juan@example.com", "password": "at-least-8" }` → `201` with `token` + `user`.
 Used by the **Create account** page (`signup.html`). The answer is the same as a sign-in, so the student is signed in straight away.
-- `student_id` must be **8 digits**, e.g. `24101234`. `password` is 8–72 characters. `program` and `grad_year` are optional.
+- `student_id` must be **8 digits**, e.g. `24101234`. `password` is 8–72 characters.
 - Student ID or email already used → `409 account_exists`, with `fields` saying which one:
   `{ "student_id": "This student ID already has an account. Sign in instead." }`
 - Anything else wrong → `422 validation_error` with `fields`.
@@ -219,7 +219,7 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 - The email belongs to a student → `200 { "token": "…", "user": {…}, "created": false }` (same as `/auth/login`)
 - A **`<8-digit ID>@usc.edu.ph`** account with no Kantina account yet → created straight away, with the student ID taken from the email (`22800098@usc.edu.ph` → `22800098`): `201 { "token", "user", "created": true }`. If that student ID already has a (password) account, it signs in to it, because Google proved the person owns the school email.
 - Any other account (e.g. Gmail) with no Kantina account yet → `200 { "needs_student_id": true, "profile": { "name": "Maria Santos", "email": "maria@gmail.com" } }`
-- Send again with `{ "credential": "…", "student_id": "24101234", "program": "BS IT" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
+- Send again with `{ "credential": "…", "student_id": "24101234" }` → `201 { "token", "user", "created": true }`. The account has no password: it signs in with Google.
 
 | Error | When |
 |---|---|
@@ -399,8 +399,7 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
   "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 } }
 ```
 ### `PATCH /me`
-Send any of `{ "name": "…", "email": "…", "notify_ready": false, "program": "BS Information Technology", "grad_year": 2027 }` → `{ "user": … }`.
-`program` (course, max 60) and `grad_year` (2020–2040) are optional; send `""` or `null` to clear them. Used by **Edit profile** on the Profile page.
+Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`. Used by **Edit profile** on the Profile page.
 
 ## QR codes (external QR code API)
 

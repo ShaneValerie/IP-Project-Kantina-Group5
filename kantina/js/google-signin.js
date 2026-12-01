@@ -29,11 +29,6 @@
     '    <input id="g-id" type="text" placeholder="e.g. 24101234" inputmode="numeric" required>' +
     '    <p class="field-error" data-gerror="student_id"></p>' +
     '  </div>' +
-    '  <div class="field">' +
-    '    <label for="g-program">Program <span class="field-optional">(optional)</span></label>' +
-    '    <input id="g-program" type="text" placeholder="e.g. BS IT" maxlength="60">' +
-    '    <p class="field-error" data-gerror="program"></p>' +
-    '  </div>' +
     '  <div class="signin-actions"><button class="btn btn-primary" type="submit" id="g-finish-btn">Finish and sign in</button></div>' +
     '</form>';
 
@@ -85,7 +80,6 @@
   finishForm.addEventListener('submit', function (e) {
     e.preventDefault();
     var studentId = document.getElementById('g-id').value.trim();
-    var program = document.getElementById('g-program').value.trim();
     if (!/^\d{8}$/.test(studentId)) {
       showFieldErrors({ student_id: 'Your student ID is 8 digits, e.g. 24101234.' });
       return;
@@ -93,7 +87,6 @@
     showFieldErrors(null);
     showError('');
     var body = { credential: credential, student_id: studentId };
-    if (program) body.program = program;
     finishBtn.disabled = true;
     Api.post('/auth/google', body)
       .then(signedIn)

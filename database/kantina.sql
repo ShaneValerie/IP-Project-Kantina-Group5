@@ -40,8 +40,6 @@ CREATE TABLE users (
   account       VARCHAR(40)  NULL UNIQUE,      -- staff/admin sign in with this (e.g. stall-01)
   email         VARCHAR(120) NULL UNIQUE,
   name          VARCHAR(120) NOT NULL,
-  program       VARCHAR(60)  NULL,
-  grad_year     SMALLINT     NULL,
   stall_id      VARCHAR(40)  NULL,             -- staff only: the stall they work for
   notify_ready  TINYINT(1)   NOT NULL DEFAULT 1,
   password_hash VARCHAR(255) NOT NULL,
@@ -281,15 +279,15 @@ CREATE TABLE kv_store (
 -- ------------------------------------------------------------
 -- Seed data   (every demo password is: kantina123)
 -- ------------------------------------------------------------
-INSERT INTO users (id, role, student_id, account, email, name, program, grad_year, stall_id, password_hash) VALUES
-(1, 'student', '21-0942', NULL,       'ana.reyes@example.com',    'Ana Reyes',            'BS CS', 2027, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(2, 'student', '22-1188', NULL,       'leo.martinez@example.com', 'Leo Martinez',         'BS IT', 2026, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(3, 'student', '23-0571', NULL,       'mia.santos@example.com',   'Mia Santos',           'BS IS', 2027, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(4, 'staff',   NULL,      'stall-01', NULL,                       'Lola''s Silog staff',  NULL,    NULL, 'lolas-silog',   '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(5, 'staff',   NULL,      'stall-02', NULL,                       'Kape Kanto staff',     NULL,    NULL, 'kape-kanto',    '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(6, 'staff',   NULL,      'stall-03', NULL,                       'Noodle Bar staff',     NULL,    NULL, 'noodle-bar',    '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(7, 'staff',   NULL,      'stall-04', NULL,                       'Grill Station staff',  NULL,    NULL, 'grill-station', '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
-(8, 'admin',   NULL,      'admin',    NULL,                       'Canteen Admin',        NULL,    NULL, NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe');
+INSERT INTO users (id, role, student_id, account, email, name, stall_id, password_hash) VALUES
+(1, 'student', '21-0942', NULL,       'ana.reyes@example.com',    'Ana Reyes',            NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(2, 'student', '22-1188', NULL,       'leo.martinez@example.com', 'Leo Martinez',         NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(3, 'student', '23-0571', NULL,       'mia.santos@example.com',   'Mia Santos',           NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(4, 'staff',   NULL,      'stall-01', NULL,                       'Lola''s Silog staff',  'lolas-silog',   '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(5, 'staff',   NULL,      'stall-02', NULL,                       'Kape Kanto staff',     'kape-kanto',    '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(6, 'staff',   NULL,      'stall-03', NULL,                       'Noodle Bar staff',     'noodle-bar',    '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(7, 'staff',   NULL,      'stall-04', NULL,                       'Grill Station staff',  'grill-station', '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe'),
+(8, 'admin',   NULL,      'admin',    NULL,                       'Canteen Admin',        NULL,            '$2y$10$vYz5nBV1XYAmWeBoQ7MyMe0XVNAtH34hA1NUDYEGRNkbV8amtHVYe');
 
 -- Menu content. Prices and stock match the ERP seed, so the app works
 -- right after import; ERP webhooks and the ERP sync keep them current.

@@ -88,8 +88,6 @@ final class Auth
             'name' => 'required|string|min:2|max:120',
             'email' => 'required|email|max:120',
             'password' => 'required|string|min:8|max:72',
-            'program' => 'string|max:60',
-            'grad_year' => 'int|min:2020|max:2040',
         ]);
         $d['email'] = strtolower($d['email']);
         // Say which one is taken, so the sign-up page can show it under the right box.
@@ -109,8 +107,6 @@ final class Auth
                 'student_id' => $d['student_id'],
                 'email' => $d['email'],
                 'name' => $d['name'],
-                'program' => $d['program'] ?? null,
-                'grad_year' => $d['grad_year'] ?? null,
                 // The raw password, not $d['password']: the 'string' rule trims spaces,
                 // but sign-in doesn't, so a password ending in a space would never match.
                 'password_hash' => password_hash((string) $req->body()['password'], PASSWORD_DEFAULT),
@@ -159,8 +155,6 @@ final class Auth
             $out += [
                 'student_id' => $u['student_id'],
                 'email' => $u['email'],
-                'program' => $u['program'],
-                'grad_year' => $u['grad_year'] !== null ? (int) $u['grad_year'] : null,
                 'notify_ready' => (bool) (int) $u['notify_ready'],
             ];
         } else {
