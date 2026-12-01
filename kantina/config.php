@@ -43,6 +43,10 @@ return [
         'duration_minutes' => 45,
         'grace_minutes' => 10,              // no-shows are released 10 minutes after the start time
         'days_ahead' => 3,
+        'max_per_day' => 2,                 // tables one student can reserve per day
+        'reminder_minutes' => 30,           // reminder email this long before the table time
+        'pickup_before_minutes' => 30,      // food for a table can be picked up from 30 minutes before the table time
+        'pickup_after_minutes' => 15,       // ... until 15 minutes after it
     ],
     'term_start' => '2026-08-03',           // "orders this term" on the profile page
 

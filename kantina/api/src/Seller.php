@@ -9,6 +9,7 @@
  *   Tables         floor map, block slots for cleaning or events
  *   Analytics      revenue, orders and top items from the ERP sales ledger
  *   Settings       opening hours, prep time, description, "Closed today"
+ *   Refunds        cancelled paid orders: what is owed, and marking it refunded
  */
 final class Seller
 {
@@ -33,6 +34,8 @@ final class Seller
         $r->get('/seller/analytics', [self::class, 'analytics'], $staff);
         $r->get('/seller/stall', [self::class, 'stall'], $staff);
         $r->patch('/seller/stall', [self::class, 'updateStall'], $staff);
+        $r->get('/seller/refunds', [self::class, 'refunds'], $staff);
+        $r->post('/seller/refunds/{id}', [self::class, 'markRefunded'], $staff);
     }
 
     private static function stallInfo(string $stallId): array
@@ -46,7 +49,8 @@ final class Seller
     {
         $stall = Auth::stallOf($req);
         Orders::expireUnpaid();
-        Outbox::tick(1);   // deliver one waiting ERP message, if any (the board polls often)
+        Reservations::housekeeping();   // release no-shows and send table reminders (the board polls often)
+        Outbox::tick(1);   // deliver one waiting ERP message, if any
         $rows = Db::all(
             Orders::orderSql() . " WHERE o.stall_id = ?
               AND (o.status IN ('pending', 'paid', 'preparing', 'ready') OR (o.status = 'completed' AND o.completed_at >= CURDATE()))
@@ -331,6 +335,74 @@ final class Seller
             Db::exec("UPDATE stalls SET $columns WHERE id = ?", array_merge(array_values($set), [$stallId]));
         }
         return ['stall' => self::formatStallSettings(self::ownStall($stallId))];
+    }
+
+    // ===================================================================== refunds
+    /** GET /seller/refunds: refunds this stall still owes, and the ones done in the last 30 days. */
+    public static function refunds(Request $req): array
+    {
+        $stall = Auth::stallOf($req);
+        $base = Orders::orderSql() . " WHERE o.stall_id = ? AND o.status = 'cancelled' AND o.refund_amount > 0";
+        $due = Db::all("$base AND o.refunded_at IS NULL ORDER BY o.cancelled_at", [$stall]);
+        $done = Db::all("$base AND o.refunded_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) ORDER BY o.refunded_at DESC LIMIT 50", [$stall]);
+        $items = Orders::itemsFor(array_map(fn($o) => (int) $o['id'], array_merge($due, $done)));
+        $format = fn($o) => self::formatRefund($o, $items[$o['id']] ?? []);
+        return [
+            'stall' => self::stallInfo($stall),
+            'due_count' => count($due),
+            'due_total' => money(array_sum(array_column($due, 'refund_amount'))),
+            'due' => array_map($format, $due),
+            'refunded' => array_map($format, $done),
+        ];
+    }
+
+    private static function formatRefund(array $o, array $items): array
+    {
+        return [
+            'id' => (int) $o['id'],
+            'ref' => $o['ref'],
+            'checkout_ref' => $o['checkout_ref'],
+            'customer' => Support::shortName($o['customer_name']),
+            'items_text' => Orders::itemsText($items),
+            'payment_method' => $o['payment_method'],
+            'order_total' => money($o['subtotal']),
+            'amount' => money($o['refund_amount']),
+            'includes_service_fee' => (float) $o['refund_amount'] > (float) $o['subtotal'],
+            // The reason is written for the student ("Cancelled by you"); say who it was from the stall's side.
+            'cancel_reason' => $o['cancel_reason'] === null ? null : preg_replace('/^Cancelled by you\b/', 'Cancelled by the student', $o['cancel_reason']),
+            'cancelled_at' => iso($o['cancelled_at']),
+            'status' => $o['refunded_at'] === null ? 'due' : 'refunded',
+            'refunded_at' => iso($o['refunded_at']),
+            'note' => $o['refund_note'],
+        ];
+    }
+
+    /** POST /seller/refunds/{id}: the stall gave the money back (GCash or cash). Optional note, e.g. a GCash reference. */
+    public static function markRefunded(Request $req): array
+    {
+        $stall = Auth::stallOf($req);
+        $d = Validator::check($req->body(), ['note' => 'string|max:120']);
+        $order = Db::one('SELECT id, checkout_id FROM orders WHERE id = ? AND stall_id = ?', [(int) $req->params['id'], $stall]);
+        if (!$order) {
+            throw new HttpError(404, 'order_not_found', 'Order not found for this stall.');
+        }
+        Db::tx(function () use ($order, $d, $req) {
+            // Same lock order as everywhere else: checkout, then order.
+            Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$order['checkout_id']]);
+            $o = Db::one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$order['id']]);
+            if ($o['status'] !== 'cancelled' || $o['refund_amount'] === null || (float) $o['refund_amount'] <= 0) {
+                throw new HttpError(409, 'no_refund_due', "Order #{$o['id']} has nothing to refund.");
+            }
+            if ($o['refunded_at'] !== null) {
+                throw new HttpError(409, 'already_refunded', "Order #{$o['id']} was already refunded on " . date('M j, g:i A', strtotime($o['refunded_at'])) . '.');
+            }
+            Db::exec(
+                'UPDATE orders SET refunded_at = NOW(), refunded_by = ?, refund_note = ? WHERE id = ?',
+                [$req->user['id'], $d['note'] ?? null, $o['id']]
+            );
+        });
+        $fresh = Db::one(Orders::orderSql() . ' WHERE o.id = ?', [$order['id']]);
+        return ['refund' => self::formatRefund($fresh, Orders::itemsFor([(int) $fresh['id']])[$fresh['id']] ?? [])];
     }
 
     // ===================================================================== tables

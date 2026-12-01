@@ -134,6 +134,7 @@
   function tableLabel(t) {
     if (t.status === 'taken') return 'taken';
     if (t.status === 'blocked') return 'not available';
+    if (t.fit_issue === 'too_big') return t.seats + ' seats · for ' + t.min_party + '+ people';
     if (!t.fits) return t.seats + ' seats · too small';
     return t.seats + ' seats';
   }

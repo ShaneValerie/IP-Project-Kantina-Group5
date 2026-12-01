@@ -59,6 +59,8 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/seller/analytics` | Revenue, orders, top items, peak hours from the ERP (`?range=7` or `30`) | Staff |
 | GET | `/seller/stall` | The stall's settings: hours, prep time, description, "Closed today" | Staff |
 | PATCH | `/seller/stall` | Change those settings (name and photo stay with the canteen) | Staff |
+| GET | `/seller/refunds` | Cancelled paid orders: refunds still owed, and the ones done in the last 30 days | Staff |
+| POST | `/seller/refunds/{id}` | Mark an order's refund as done (optional note) | Staff |
 | POST | `/integrations/erp/webhook` | Receives ERP events (HMAC-signed) | Signature |
 | POST | `/integrations/crm/webhook` | Receives CRM events: `ticket.updated` (HMAC-signed) | Signature |
 | POST | `/integrations/erp/sync` | Re-read every price and stock level from the ERP | Staff |
@@ -298,9 +300,10 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 The server recalculates every price and checks stock in the ERP before saying yes. Errors:
 - `409 sold_out`: `fields.sku` is the item. The tray was not charged, so remove the item or lower the quantity.
 - `409 slot_unavailable` / `slot_full`: pick another pickup time.
-- `409 stall_closed`, `409 not_available`, `422 invalid_addon`, `409 reservation_mismatch`.
+- `409 stall_closed`, `409 not_available`, `422 invalid_addon`.
+- `409 reservation_mismatch`: the table reservation isn't active, is for another day, or the pickup time doesn't fit it. Food for a table is picked up from **30 minutes before to 15 minutes after** the table time; once the student has checked in, until 15 minutes before the table time ends (`pickup_window` on the Reservation). The message says which times work, e.g. "Your table T-12 is at 12 PM, so pick up your food between 11:30 AM and 12:15 PM, or remove the table to order for takeout."
 
-GCash orders stay `pending` until `POST /payments/{ref}/confirm`. Counter orders stay `pending` until the stall presses **Accept**. Unpaid GCash checkouts are cancelled automatically after 15 minutes.
+GCash orders stay `pending` until `POST /payments/{ref}/confirm`. Counter orders stay `pending` until the stall presses **Accept**. Unpaid GCash checkouts are cancelled automatically after 15 minutes (checked whenever orders are read, including the tracking page).
 
 **Checkout** (also returned by `GET /checkouts/{ref}`):
 ```json
@@ -309,7 +312,8 @@ GCash orders stay `pending` until `POST /payments/{ref}/confirm`. Counter orders
   "pickup_date": "2026-11-28", "pickup_time": "12:00", "pickup_label": "Today · 12:00",
   "table": { "code": "T-12", "ref": "RSV-1042", "window": "12:00 – 12:45" },     // or null
   "orders": [ { "ref": "KTN-90214", "id": 90214, "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
-                "counter": "Counter 2", "status": "pending", "status_label": "Awaiting payment", "subtotal": 100, "cancel_reason": null },
+                "counter": "Counter 2", "status": "pending", "status_label": "Awaiting payment", "subtotal": 100, "cancel_reason": null,
+                "refund_due": false, "refund": null },
               { "ref": "KTN-90215", "stall": { "id": "kape-kanto", "name": "Kape Kanto" }, … } ],
   "items": [ { "sku": "LS-TAPSILOG", "name": "Tapsilog", "qty": 1, "unit_price": 85,
                "addons": [ { "name": "Extra rice", "price": 15 } ], "note": "no onions", "line_total": 100, "stall_name": "Lola's Silog" }, … ] }
@@ -335,10 +339,21 @@ Errors:
     "placed_at": "2026-11-28T11:04:00+08:00" } ] }
 ```
 `status`: `pending` → `paid` → `preparing` → `ready` → `completed`, or `cancelled`.
-`refund_due` is `true` when an order was cancelled after it was paid (by the student, the stall, or because the ERP ran out of stock); `cancel_reason` then ends with "· ₱100 to be refunded".
+
+**Refunds.** When an order is cancelled after it was paid (by the student, the stall, or because the ERP ran out of stock), it gets a `refund`:
+```json
+"refund_due": true,
+"refund": { "status": "due", "amount": 105, "refunded_at": null, "note": null,
+            "text": "₱105 to be refunded by Lola's Silog" }
+// after the stall marks it (POST /seller/refunds/{id}):
+"refund": { "status": "refunded", "amount": 105, "refunded_at": "2026-11-28T13:10:00+08:00", "note": "GCash ref 1234",
+            "text": "₱105 refunded on Nov 28, 1:10 PM" }
+```
+`refund` is `null` when nothing is owed (the order wasn't paid). The amount is the order's price, plus the ₱5 service fee when it is the **last** order of a paid GCash checkout to be cancelled, so a student whose whole checkout is cancelled gets back everything they paid. Counter orders never include the fee (the stall only collected the food price). `refund_due` is `true` only while the refund is still owed.
 `status_label`: `Awaiting payment` / `Pay at counter` / `Paid` / `Preparing` / `Ready` / `Done` / `Cancelled`.
 
 ### `GET /orders/{ref}` (tracking page, poll every 5 s)
+An unpaid GCash order whose 15 minutes have passed is cancelled first, so the tracking page shows it as cancelled on its next refresh (`GET /checkouts/{ref}` does the same).
 Order summary plus:
 ```json
 { "headline": "Your food is cooking", "eta_text": "Ready in about 6 minutes", "counter": "Counter 2",
@@ -351,6 +366,7 @@ Order summary plus:
     { "key": "ready",     "title": "Ready for pickup",  "at": null,       "sub": null,                       "done": false, "current": false },
     { "key": "completed", "title": "Completed",         "at": null,       "sub": null,                       "done": false, "current": false } ] }
 ```
+For a cancelled order, `eta_text` is the reason plus the refund text, and the timeline ends with `cancelled` and, if money is owed, a `refund` step ("Refund of ₱105 due", or "Refunded" once the stall marks it).
 
 ### `POST /orders/{ref}/cancel`
 Allowed while `pending` or `paid` → `{ "order": OrderDetail }`. Later → `409 cannot_cancel`.
@@ -366,13 +382,17 @@ All parameters are optional (default: today, the next slot, 2 people).
   "days": [ { "date": "2026-11-28", "label": "Today" }, { "date": "2026-11-29", "label": "Tomorrow" }, … ],
   "slots": ["11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30"],
   "slot_states": [ { "time": "11:00", "past": true }, … ],
-  "tables": [ { "code": "T-12", "seats": 2, "row": 3, "col": 4, "status": "free", "fits": true } ],   // status: free | taken | blocked
+  "tables": [ { "code": "T-12", "seats": 2, "row": 3, "col": 4, "status": "free", "fits": true,   // status: free | taken | blocked
+                "fit_issue": null, "min_party": 1 } ],     // fit_issue: "too_small" | "too_big" | null
   "free_count": 31 }
 ```
+A table **fits** when the party is between half its seats (rounded up) and all of them: a 2-seat table is for 1–2, 4 seats for 2–4, 6 seats for 3–6. So one person can't take a 6-seat table.
 
 ### `POST /reservations`
 `{ "table": "T-12", "date": "2026-11-28", "time": "12:00", "party_size": 2 }` → `201 { "reservation": Reservation }`.
-Errors: `409 table_taken`, `table_blocked`, `table_too_small`, `already_booked` (you already have a table then), `slot_passed`.
+Errors: `409 table_taken`, `table_blocked`, `table_too_small`, `table_too_big` (party under half the seats), `already_booked` (you already have a table then), `daily_limit` (a student can hold **2 tables a day**; cancelled ones don't count, no-shows do), `slot_passed`.
+
+**Reminder email** 30 minutes before the table time ("Your table is coming up", with the time it is held until). Bookings made less than 30 minutes ahead don't get one. It is sent when reservations are next read or the store console board refreshes (and by `api/cron.php` if cron is set up), so no extra job is needed.
 
 **Reservation**
 ```json
@@ -380,14 +400,18 @@ Errors: `409 table_taken`, `table_blocked`, `table_too_small`, `already_booked` 
   "time": "12:00", "end_time": "12:45", "window": "12:00 – 12:45", "party_size": 2,
   "status": "booked", "status_label": "Upcoming",                // booked | checked_in | completed | cancelled | released
   "detail": "2 people · Lawrence Bunzel Canteen",                // past ones: "Checked in · 45 min", "No-show · auto released"
-  "hold_until": "12:10", "can_check_in": false, "can_cancel": true }
+  "hold_until": "12:10", "can_check_in": false, "can_cancel": true,
+  "pickup_window": { "from": "11:30", "to": "12:15" },          // when food for this table can be picked up
+  "orders": ["KTN-90214"] }                                      // active food orders for this table
 ```
 
 ### `GET /reservations` → `{ "upcoming": [Reservation], "past": [Reservation] }`
 ### `GET /reservations/{ref}` → `{ "reservation": Reservation }`
 ### `POST /reservations/{ref}/check-in`
 Opens 15 minutes before the start time → `{ "reservation": … }`. Too early → `409 too_early`.
-### `DELETE /reservations/{ref}` → `{ "reservation": … }` with `status: "cancelled"`
+Known limitation: check-in is a button in the app, so it doesn't prove the student is at the table.
+### `DELETE /reservations/{ref}` → `{ "reservation": …, "orders_now_takeout": ["KTN-90214"] }`
+The reservation becomes `cancelled`. Food already ordered for the table is **not** cancelled: it becomes takeout with the same pickup time (`table` is `null` from then on), and its refs are in `orders_now_takeout`. The reservations page and the reservation details page warn the student before cancelling. A table can only be cancelled before its start time (`409 cannot_cancel` after). A table released as a no-show also stops showing on its food orders (they become takeout).
 
 ---
 
@@ -530,3 +554,19 @@ Any of these → `{ "stall": … }` (same shape as `GET`):
 - Closing before opening, prep time 0 or a note over 80 characters → `422 validation_error` with `fields`, e.g. `{ "closes_at": "Must be after the opening time (7 AM)." }`
 - Reopening (`"temporarily_closed": false`) also clears the old note, unless a new one is sent.
 - While the stall is closed, ordering from it gives `409 stall_closed`. New hours change which pickup times `GET /pickup-slots` offers.
+
+### `GET /seller/refunds`
+Cancelled paid orders of the signed-in stall: refunds still owed (oldest first) and the ones done in the last 30 days.
+```json
+{ "stall": { … }, "due_count": 1, "due_total": 105,
+  "due": [ { "id": 90214, "ref": "KTN-90214", "checkout_ref": "CHK-10023", "customer": "Ana R.", "items_text": "1× Tapsilog",
+             "payment_method": "gcash", "order_total": 100, "amount": 105, "includes_service_fee": true,
+             "cancel_reason": "Cancelled by the student", "cancelled_at": "2026-11-28T11:20:00+08:00",
+             "status": "due", "refunded_at": null, "note": null } ],
+  "refunded": [ … same shape, "status": "refunded" … ] }
+```
+
+### `POST /seller/refunds/{id}`
+The stall gave the money back (GCash or cash). `{ "note": "GCash ref 1234" }` (optional, max 120) → `{ "refund": … }` with `status: "refunded"`. The student then sees "Refunded" with the date.
+- Another stall's order → `404 order_not_found`
+- Nothing owed (not cancelled, or never paid) → `409 no_refund_due`; already marked → `409 already_refunded`

@@ -157,6 +157,8 @@ components:
               status: { type: string }
               status_label: { type: string }
               subtotal: { type: number }
+              refund_due: { type: boolean }
+              refund: { $ref: '#/components/schemas/Refund' }
         items:
           type: array
           items:
@@ -183,6 +185,35 @@ components:
         items_text: { type: string, example: 1× Tapsilog }
         payment_method: { type: string, enum: [gcash, counter] }
         placed_at: { type: string, format: date-time }
+        refund_due: { type: boolean, description: 'true while a refund is still owed' }
+        refund: { $ref: '#/components/schemas/Refund' }
+    Refund:
+      type: object
+      nullable: true
+      description: 'Only for a cancelled order that was paid; null otherwise. Includes the service fee when it was the last order of a paid GCash checkout.'
+      properties:
+        status: { type: string, enum: [due, refunded] }
+        amount: { type: number, example: 105 }
+        refunded_at: { type: string, format: date-time, nullable: true }
+        note: { type: string, nullable: true, example: GCash ref 1234 }
+        text: { type: string, example: "₱105 to be refunded by Lola's Silog" }
+    SellerRefund:
+      type: object
+      properties:
+        id: { type: integer, example: 90214 }
+        ref: { type: string, example: KTN-90214 }
+        checkout_ref: { type: string }
+        customer: { type: string, example: Ana R. }
+        items_text: { type: string }
+        payment_method: { type: string, enum: [gcash, counter] }
+        order_total: { type: number, example: 100 }
+        amount: { type: number, example: 105 }
+        includes_service_fee: { type: boolean }
+        cancel_reason: { type: string, nullable: true }
+        cancelled_at: { type: string, format: date-time }
+        status: { type: string, enum: [due, refunded] }
+        refunded_at: { type: string, format: date-time, nullable: true }
+        note: { type: string, nullable: true }
     OrderDetail:
       allOf:
         - $ref: '#/components/schemas/OrderSummary'
@@ -200,7 +231,7 @@ components:
               items:
                 type: object
                 properties:
-                  key: { type: string, enum: [placed, paid, preparing, ready, completed, cancelled] }
+                  key: { type: string, enum: [placed, paid, preparing, ready, completed, cancelled, refund] }
                   title: { type: string }
                   at: { type: string, nullable: true, example: "11:04 AM" }
                   sub: { type: string, nullable: true }
@@ -224,6 +255,8 @@ components:
         hold_until: { type: string, example: "12:10" }
         can_check_in: { type: boolean }
         can_cancel: { type: boolean }
+        pickup_window: { type: object, description: 'When food for this table can be picked up (30 min before to 15 min after)', properties: { from: { type: string, example: "11:30" }, to: { type: string, example: "12:15" } } }
+        orders: { type: array, items: { type: string }, example: [KTN-90214], description: Active food orders for this table }
     SellerOrder:
       type: object
       properties:
@@ -519,6 +552,7 @@ paths:
     get:
       tags: [Ordering]
       summary: Order details and tracking timeline
+      description: An unpaid GCash order past its 15 minutes is cancelled first, so it shows as cancelled.
       parameters: [ { $ref: '#/components/parameters/ref' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { order: { $ref: '#/components/schemas/OrderDetail' } } } } } }
@@ -581,7 +615,7 @@ paths:
                 party_size: { type: integer, example: 2 }
       responses:
         '201': { description: Created, content: { application/json: { schema: { type: object, properties: { reservation: { $ref: '#/components/schemas/Reservation' } } } } } }
-        '409': { description: 'table_taken, table_blocked, table_too_small, already_booked, slot_passed', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'table_taken, table_blocked, table_too_small, table_too_big (party under half the seats), already_booked, daily_limit (2 tables a day), slot_passed', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     get:
       tags: [Reservations]
       summary: My upcoming and past reservations
@@ -604,10 +638,18 @@ paths:
         '200': { description: OK }
     delete:
       tags: [Reservations]
-      summary: Cancel a reservation
+      summary: Cancel a reservation (food ordered for the table becomes takeout)
       parameters: [ { $ref: '#/components/parameters/ref' } ]
       responses:
-        '200': { description: OK }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservation: { $ref: '#/components/schemas/Reservation' }
+                  orders_now_takeout: { type: array, items: { type: string }, example: [KTN-90214] }
         '409': { $ref: '#/components/responses/Error' }
   /reservations/{ref}/check-in:
     post:
@@ -791,6 +833,37 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stall: { $ref: '#/components/schemas/StallSettings' } } } } } }
         '422': { description: 'Invalid input, e.g. closing before opening', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /seller/refunds:
+    get:
+      tags: [Store console]
+      summary: Refunds my stall still owes, and the ones done in the last 30 days
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stall: { type: object, properties: { id: { type: string }, name: { type: string }, counter: { type: string } } }
+                  due_count: { type: integer }
+                  due_total: { type: number }
+                  due: { type: array, items: { $ref: '#/components/schemas/SellerRefund' } }
+                  refunded: { type: array, items: { $ref: '#/components/schemas/SellerRefund' } }
+        '403': { description: Not a staff account }
+  /seller/refunds/{id}:
+    post:
+      tags: [Store console]
+      summary: Mark an order's refund as done
+      parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { note: { type: string, maxLength: 120, example: GCash ref 1234 } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { refund: { $ref: '#/components/schemas/SellerRefund' } } } } } }
+        '404': { description: Not an order of my stall }
+        '409': { description: 'no_refund_due or already_refunded', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /integrations/erp/webhook:
     post:

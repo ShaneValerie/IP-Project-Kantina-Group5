@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kantina · Refunds</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-seller-app page-seller-refunds">
+
+<div class="app-shell">
+
+  <header class="app-topbar">
+    <h1 id="page-title">Refunds</h1>
+    <span class="status-pill" id="due-pill" hidden></span>
+  </header>
+
+  <div class="app-body">
+
+    <aside class="sidebar">
+      <nav>
+        <ul id="nav-list">
+          <li><a class="nav-item" href="orders.html">Orders</a></li>
+          <li><a class="nav-item" href="menu.html">Menu</a></li>
+          <li><a class="nav-item" href="analytics.html">Analytics</a></li>
+          <li><a class="nav-item" href="tables.html">Tables</a></li>
+          <li><a class="nav-item is-active" href="refunds.html" aria-current="page">Refunds</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-item" href="settings.html">Settings</a>
+        <a class="nav-item" href="login.html" id="sign-out">Sign out</a>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <p class="refund-intro">When a paid order is cancelled, give the money back to the student (GCash or cash), then mark it here. The student sees <strong>Refunded</strong> in the app.</p>
+
+      <section aria-labelledby="due-title">
+        <h2 class="refund-heading" id="due-title">To refund</h2>
+        <div class="refund-list" id="due-list"><p class="list-footnote">Loading…</p></div>
+      </section>
+
+      <section aria-labelledby="done-title">
+        <h2 class="refund-heading" id="done-title">Refunded in the last 30 days</h2>
+        <div class="refund-list" id="done-list"></div>
+      </section>
+    </main>
+
+  </div>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../js/api.js"></script>
+<script>
+(function () {
+
+  Auth.requireStaff();
+
+  const dueList = document.getElementById("due-list");
+  const doneList = document.getElementById("done-list");
+  const duePill = document.getElementById("due-pill");
+
+  document.getElementById("sign-out").addEventListener("click", (e) => {
+    e.preventDefault();
+    Auth.logout();
+  });
+
+  // ---------- toast ----------
+  const toast = document.getElementById("toast");
+  let toastTimer = null;
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  }
+
+  function when(iso) {
+    if (!iso) return "";
+    return new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
+  }
+
+  function card(r) {
+    const paidBy = r.payment_method === "gcash" ? "Paid by GCash" : "Paid at the counter";
+    const fee = r.includes_service_fee ? ` · includes the ${Fmt.peso(Math.round((r.amount - r.order_total) * 100) / 100)} service fee (whole order cancelled)` : "";
+    const head = `
+      <div class="refund-top">
+        <div>
+          <div class="refund-title">#${escapeHtml(String(r.id))} · ${escapeHtml(r.customer)}</div>
+          <div class="refund-sub">${escapeHtml(r.items_text)}</div>
+        </div>
+        <div class="refund-amount">${Fmt.peso(r.amount)}</div>
+      </div>
+      <div class="refund-meta">${escapeHtml(paidBy)}${escapeHtml(fee)} · cancelled ${escapeHtml(when(r.cancelled_at))}${r.cancel_reason ? " · " + escapeHtml(r.cancel_reason) : ""}</div>`;
+    if (r.status === "refunded") {
+      return `<article class="refund-card is-done">${head}
+        <div class="refund-meta"><strong>Refunded ${escapeHtml(when(r.refunded_at))}</strong>${r.note ? " · " + escapeHtml(r.note) : ""}</div>
+      </article>`;
+    }
+    return `<article class="refund-card">${head}
+      <form class="refund-form" data-id="${r.id}" data-amount="${r.amount}">
+        <label class="visually-hidden" for="note-${r.id}">Note for order #${r.id}</label>
+        <input type="text" id="note-${r.id}" name="note" maxlength="120" placeholder="Note (optional), e.g. GCash ref 1234" autocomplete="off">
+        <button type="submit" class="btn-solid">Mark refunded</button>
+      </form>
+    </article>`;
+  }
+
+  let sent = 0;        // id of the latest request
+  let shown = 0;       // id of the request whose answer is on screen
+  let loaded = false;  // the lists have been filled at least once
+
+  // Someone is writing a note: don't redraw the open cards under them.
+  function typingNote() {
+    const el = document.activeElement;
+    return el && el.tagName === "INPUT" && dueList.contains(el) && el.value.trim() !== "";
+  }
+
+  async function load() {
+    const id = ++sent;
+    try {
+      const data = await Api.get("/seller/refunds");
+      if (id < shown) return;            // a newer answer is already on screen
+      shown = id;
+      loaded = true;
+      document.title = `${data.stall.name} · Refunds`;
+      duePill.textContent = data.due_count ? `${Fmt.peso(data.due_total)} to refund` : "Nothing to refund";
+      duePill.classList.toggle("is-clear", !data.due_count);
+      duePill.hidden = false;
+      if (!typingNote()) {
+        dueList.innerHTML = data.due.length ? data.due.map(card).join("")
+          : '<p class="list-footnote">No refunds to give. Cancelled paid orders show up here.</p>';
+      }
+      doneList.innerHTML = data.refunded.length ? data.refunded.map(card).join("")
+        : '<p class="list-footnote">None yet.</p>';
+    } catch (err) {
+      if (id < shown) return;
+      // Keep the last good lists on a refresh error; only show it if nothing loaded yet.
+      if (!loaded) dueList.innerHTML = `<p class="list-footnote">${escapeHtml(err.message)}</p>`;
+      else showToast(err.message);
+    }
+  }
+
+  dueList.addEventListener("submit", async (e) => {
+    const form = e.target.closest(".refund-form");
+    if (!form) return;
+    e.preventDefault();
+    if (!confirm(`Mark ${Fmt.peso(Number(form.dataset.amount))} for order #${form.dataset.id} as refunded? Only do this after the student got the money back.`)) return;
+    const btn = form.querySelector("button");
+    btn.disabled = true;
+    try {
+      const note = form.elements.note.value.trim();
+      await Api.post(`/seller/refunds/${form.dataset.id}`, note ? { note } : {});
+      showToast(`Order #${form.dataset.id} marked as refunded.`);
+      form.elements.note.value = "";
+      await load();
+    } catch (err) {
+      // e.g. 409 already_refunded (someone else marked it): show the message and refresh the lists.
+      showToast(err.message);
+      btn.disabled = false;
+      form.elements.note.value = "";
+      await load();
+    }
+  });
+
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+
+})();
+</script>
+</body>
+</html>

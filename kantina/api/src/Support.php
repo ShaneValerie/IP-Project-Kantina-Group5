@@ -36,6 +36,13 @@ final class Support
         return date('H:i', strtotime('2000-01-01 ' . substr($time, 0, 5)) + $minutes * 60);
     }
 
+    /** 120 -> "₱120", 12.5 -> "₱12.50" */
+    public static function peso($n): string
+    {
+        $n = (float) $n;
+        return '₱' . number_format($n, fmod($n, 1.0) ? 2 : 0);
+    }
+
     /** "Ana Reyes" -> "Ana R." */
     public static function shortName(string $name): string
     {

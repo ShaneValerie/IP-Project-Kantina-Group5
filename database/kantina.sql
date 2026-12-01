@@ -108,6 +108,7 @@ CREATE TABLE reservations (
   checked_in_at DATETIME     NULL,
   cancelled_at  DATETIME     NULL,
   released_at   DATETIME     NULL,
+  reminded_at   DATETIME     NULL,          -- reminder email sent
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_res_lookup (res_date, table_code, status),
   KEY idx_res_user (user_id, res_date),
@@ -169,6 +170,10 @@ CREATE TABLE orders (
   ready_at          DATETIME      NULL,
   completed_at      DATETIME      NULL,
   cancelled_at      DATETIME      NULL,
+  refund_amount     DECIMAL(10,2) NULL,                        -- set when a paid order is cancelled (+ service fee if it was the last order of a GCash checkout)
+  refunded_at       DATETIME      NULL,                        -- the stall marked the refund as done
+  refunded_by       INT UNSIGNED  NULL,                        -- staff user who marked it
+  refund_note       VARCHAR(120)  NULL,                        -- e.g. "GCash ref 1234" or "cash at counter"
   status_changed_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_orders_stall (stall_id, status),
   KEY idx_orders_user (user_id, placed_at),
@@ -247,7 +252,7 @@ CREATE TABLE feedback (
 CREATE TABLE notifications (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id     INT UNSIGNED NULL,
-  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, reservation_confirmed, feedback_reply
+  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, reservation_confirmed, reservation_reminder, feedback_reply
   to_email    VARCHAR(120) NOT NULL,
   subject     VARCHAR(200) NOT NULL,
   body        TEXT         NOT NULL,

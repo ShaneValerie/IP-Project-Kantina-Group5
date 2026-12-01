@@ -245,11 +245,60 @@ check('amount to pay drops to the remaining order', ($b['checkout']['total'] ?? 
 check('payment charges only the remaining order', $s === 200 && ($b['checkout']['total'] ?? null) == $expected && ($b['checkout']['payment_status'] ?? '') === 'paid', "HTTP $s");
 [$s, $b] = http('POST', "$K/orders/{$keep['ref']}/cancel", null, bearer($student));
 check('cancelling a paid order flags a refund', $s === 200 && !empty($b['order']['refund_due']), "HTTP $s");
+$expectRefund = $keep['subtotal'] + $multi['service_fee'];
+check('the last order of a GCash checkout refunds the service fee too', ($b['order']['refund']['amount'] ?? null) == $expectRefund,
+    json_encode($b['order']['refund']['amount'] ?? null) . " vs $expectRefund");
+$keepRefundId = $keep['id'];
 [$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
 $solo = $b['checkout']['ref'] ?? null;
 http('POST', "$K/orders/{$b['checkout']['orders'][0]['ref']}/cancel", null, bearer($student));
 [$s, $b] = http('POST', "$K/payments/$solo/confirm", ['result' => 'authorized'], bearer($student));
 check('paying a fully cancelled checkout is refused (409)', $s === 409, "HTTP $s");
+
+// ------------------------------------------------------------------ refunds
+section('Refunds (store console)');
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
+$rc = $b['checkout'] ?? [];
+http('POST', "$K/payments/" . ($rc['ref'] ?? 'none') . '/confirm', ['result' => 'authorized'], bearer($student));
+$rCoffee = $rSilog = null;
+foreach ($rc['orders'] ?? [] as $o) {
+    if ($o['stall']['id'] === 'kape-kanto') { $rCoffee = $o; } else { $rSilog = $o; }
+}
+check('paid two-stall checkout for the refund test', $s === 201 && $rCoffee && $rSilog, "HTTP $s");
+[$s, $b] = http('POST', "$K/orders/{$rCoffee['ref']}/cancel", null, bearer($student));
+check('one of two paid orders cancelled: refund is that order only, no service fee',
+    $s === 200 && ($b['order']['refund']['amount'] ?? null) == $rCoffee['subtotal'] && ($b['order']['refund']['status'] ?? '') === 'due',
+    json_encode($b['order']['refund'] ?? null));
+[$s, $b] = http('GET', "$K/seller/refunds", null, bearer($staff2));
+$listed = in_array($rCoffee['id'], array_column($b['due'] ?? [], 'id'), true);
+check('the stall sees it under refunds due', $s === 200 && $listed, "HTTP $s");
+[$s] = http('GET', "$K/seller/refunds", null, bearer($student));
+check('student on the refunds list → 403', $s === 403, "HTTP $s");
+[$s] = http('POST', "$K/seller/refunds/{$rCoffee['id']}", ['note' => 'not my stall'], bearer($staff1));
+check("another stall can't mark it refunded (404)", $s === 404, "HTTP $s");
+[$s, $b] = http('POST', "$K/seller/refunds/{$rCoffee['id']}", ['note' => 'GCash ref SMOKE-1'], bearer($staff2));
+check('the stall marks it refunded, with a note', $s === 200 && ($b['refund']['status'] ?? '') === 'refunded' && ($b['refund']['note'] ?? '') === 'GCash ref SMOKE-1', "HTTP $s");
+[$s, $b] = http('POST', "$K/seller/refunds/{$rCoffee['id']}", null, bearer($staff2));
+check('marking it twice is refused (409)', $s === 409 && ($b['error']['code'] ?? '') === 'already_refunded', "HTTP $s");
+[$s, $b] = http('GET', "$K/orders/{$rCoffee['ref']}", null, bearer($student));
+check('the student sees "Refunded"', ($b['order']['refund']['status'] ?? '') === 'refunded' && empty($b['order']['refund_due']), json_encode($b['order']['refund'] ?? null));
+[$s, $b] = http('POST', "$K/orders/{$rSilog['ref']}/cancel", null, bearer($student));
+check('cancelling the other one too: refund includes the service fee', ($b['order']['refund']['amount'] ?? null) == $rSilog['subtotal'] + $rc['service_fee'],
+    json_encode($b['order']['refund']['amount'] ?? null));
+[$s] = http('POST', "$K/seller/refunds/$orderId", null, bearer($staff1));
+check('a completed order has nothing to refund (409)', $s === 409, "HTTP $s");
+// Counter order: the stall takes the cash, then cancels it. Refund = the food price, never the service fee.
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+$cOrder = $b['checkout']['orders'][0] ?? [];
+http('PATCH', "$K/seller/orders/" . ($cOrder['id'] ?? 0) . '/status', ['status' => 'paid'], bearer($staff1));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($cOrder['id'] ?? 0) . '/status', ['status' => 'cancelled'], bearer($staff1));
+[$s, $b] = http('GET', "$K/orders/" . ($cOrder['ref'] ?? 'none'), null, bearer($student));
+check('a paid counter order cancelled by the stall: refund is the food price only', ($b['order']['refund']['amount'] ?? null) == ($cOrder['subtotal'] ?? -1),
+    json_encode($b['order']['refund'] ?? null));
+http('POST', "$K/seller/refunds/" . ($cOrder['id'] ?? 0), ['note' => 'smoke test'], bearer($staff1));
+// Leave no refunds owed behind.
+http('POST', "$K/seller/refunds/{$rSilog['id']}", ['note' => 'smoke test'], bearer($staff1));
+http('POST', "$K/seller/refunds/$keepRefundId", ['note' => 'smoke test'], bearer($staff1));
 
 // ------------------------------------------------------------------ menu editing
 section('Store console menu editing (content → Kantina, price → ERP)');
@@ -325,10 +374,15 @@ section('Reservations');
 $tomorrow = date('Y-m-d', strtotime('+1 day'));
 [$s, $av] = http('GET', "$K/tables/availability?date=$tomorrow&time=14:30&party=2");
 $free = null;
+$bigFree = null;
 foreach ($av['tables'] ?? [] as $t) {
-    if ($t['status'] === 'free' && $t['fits']) { $free = $t['code']; break; }
+    if ($t['status'] === 'free' && $t['fits'] && $free === null) { $free = $t['code']; }
+    if ($t['status'] === 'free' && $t['seats'] === 6 && $bigFree === null) { $bigFree = $t; }
 }
 check('availability lists a free table', $free !== null, "HTTP $s");
+check('a 6-seat table is marked too big for 2 people', ($bigFree['fit_issue'] ?? '') === 'too_big' && ($bigFree['min_party'] ?? 0) === 3, json_encode($bigFree));
+[$s, $b] = http('POST', "$K/reservations", ['table' => $bigFree['code'] ?? 'T-07', 'date' => $tomorrow, 'time' => '14:30', 'party_size' => 1], bearer($student));
+check('1 person on a 6-seat table is refused (409 table_too_big)', $s === 409 && ($b['error']['code'] ?? '') === 'table_too_big', ($b['error']['code'] ?? '') . " HTTP $s");
 [$s, $b] = http('POST', "$K/reservations", ['table' => $free, 'date' => $tomorrow, 'time' => '14:30', 'party_size' => 2], bearer($student));
 $rsv = $b['reservation']['ref'] ?? null;
 check("table $free reserved", $s === 201 && $rsv, json_encode($b['error'] ?? "HTTP $s"));
@@ -342,8 +396,48 @@ foreach ($b['tables'] ?? [] as $t) {
     }
 }
 check('reservation shows on the store console map', $onMap);
-[$s] = http('DELETE', "$K/reservations/$rsv", null, bearer($student));
-check('reservation cancelled', $s === 200, "HTTP $s");
+
+// Food for the table: pickup has to be around the table time (30 min before to 15 min after).
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $tomorrow, 'pickup_time' => '17:00', 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
+check('food for a 2:30 PM table with a 5 PM pickup is refused (409 reservation_mismatch)', $s === 409 && ($b['error']['code'] ?? '') === 'reservation_mismatch', ($b['error']['code'] ?? '') . " HTTP $s");
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $tomorrow, 'pickup_time' => '14:15', 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
+$tableOrder = $b['checkout']['orders'][0]['ref'] ?? null;
+check('food for the table with a 2:15 PM pickup is accepted', $s === 201 && ($b['checkout']['table']['code'] ?? '') === $free, json_encode($b['error'] ?? "HTTP $s"));
+
+// Daily limit: fill up to the limit for tomorrow, then one more is refused.
+$maxPerDay = (int) ($cfg('kantina')['reservations']['max_per_day'] ?? 2);
+[$s, $mine] = http('GET', "$K/reservations", null, bearer($student));
+$held = array_values(array_filter($mine['upcoming'] ?? [], fn($r) => $r['date'] === $tomorrow));
+$haveTomorrow = count($held);
+$held = array_map(fn($r) => [$r['time'], $r['end_time']], $held);
+$extra = [];
+$limitHit = null;
+foreach ($av['slots'] ?? [] as $time) {
+    $end = date('H:i', strtotime("2000-01-01 $time") + 45 * 60);
+    foreach ($held as [$hs, $he]) {
+        if ($time < $he && $end > $hs) continue 2;   // overlaps a table this student already has
+    }
+    $held[] = [$time, $end];
+    [$s, $avt] = http('GET', "$K/tables/availability?date=$tomorrow&time=$time&party=2");
+    $t = array_values(array_filter($avt['tables'] ?? [], fn($t) => $t['status'] === 'free' && $t['fits']))[0]['code'] ?? null;
+    [$s, $b] = http('POST', "$K/reservations", ['table' => $t, 'date' => $tomorrow, 'time' => $time, 'party_size' => 2], bearer($student));
+    if ($s === 201) { $extra[] = $b['reservation']['ref']; continue; }
+    $limitHit = [$s, $b['error']['code'] ?? '', $haveTomorrow + count($extra)];
+    break;
+}
+check("more than $maxPerDay tables a day is refused (409 daily_limit)", $limitHit !== null && $limitHit[0] === 409 && $limitHit[1] === 'daily_limit' && $limitHit[2] === $maxPerDay, json_encode($limitHit));
+foreach ($extra as $x) {
+    http('DELETE', "$K/reservations/$x", null, bearer($student));
+}
+
+[$s, $b] = http('GET', "$K/reservations/$rsv", null, bearer($student));
+check('the reservation lists its food order', in_array($tableOrder, $b['reservation']['orders'] ?? [], true), json_encode($b['reservation']['orders'] ?? null));
+[$s, $b] = http('DELETE', "$K/reservations/$rsv", null, bearer($student));
+check('reservation cancelled; its food order becomes takeout', $s === 200 && in_array($tableOrder, $b['orders_now_takeout'] ?? [], true), "HTTP $s");
+[$s, $b] = http('GET', "$K/orders/$tableOrder", null, bearer($student));
+check('the order no longer has a table', $s === 200 && array_key_exists('table', $b['order'] ?? []) && $b['order']['table'] === null && $b['order']['status'] === 'pending',
+    json_encode($b['order'] ?? "HTTP $s"));
+http('POST', "$K/orders/$tableOrder/cancel", null, bearer($student));
 
 // ------------------------------------------------------------------ CRM feedback
 section('CRM: feedback → tickets, replies by webhook');

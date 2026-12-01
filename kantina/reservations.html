@@ -95,7 +95,7 @@
     const actions = [
       r.can_check_in ? `<button class="btn btn-primary" type="button" data-action="checkin" data-ref="${escapeHtml(r.ref)}">Check in</button>` : '',
       `<a class="btn btn-secondary" href="reservation-confirmed.html?ref=${encodeURIComponent(r.ref)}">View details</a>`,
-      r.can_cancel ? `<button class="btn btn-quiet" type="button" data-action="cancel" data-ref="${escapeHtml(r.ref)}">Cancel</button>` : ''
+      r.can_cancel ? `<button class="btn btn-quiet" type="button" data-action="cancel" data-ref="${escapeHtml(r.ref)}" data-orders="${escapeHtml((r.orders || []).join(', '))}">Cancel</button>` : ''
     ].join('');
     return `<div class="rsv-card${r.day_label === 'Today' ? ' current' : ''}">${top}<div class="rsv-card-actions">${actions}</div></div>`;
   }
@@ -121,7 +121,14 @@
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const ref = btn.dataset.ref;
-    if (btn.dataset.action === 'cancel' && !confirm('Cancel this reservation?')) return;
+    // Food already ordered for this table isn't cancelled with it: it becomes takeout at the same pickup time.
+    const orders = btn.dataset.orders;
+    const several = orders && orders.includes(',');
+    const question = orders
+      ? 'Cancel this reservation?\n\nYour food ' + (several ? 'orders ' : 'order ') + orders
+        + (several ? ' will not be cancelled. They change' : ' will not be cancelled. It changes') + ' to takeout, with the same pickup time.'
+      : 'Cancel this reservation?';
+    if (btn.dataset.action === 'cancel' && !confirm(question)) return;
     btn.disabled = true;
     const call = btn.dataset.action === 'checkin'
       ? Api.post('/reservations/' + encodeURIComponent(ref) + '/check-in')
@@ -129,7 +136,8 @@
     call
       .then(() => {
         if (btn.dataset.action === 'cancel' && Cart.prefs().reservation_ref === ref) Cart.setPrefs({ reservation_ref: null });
-        showToast(btn.dataset.action === 'checkin' ? 'Checked in \u2014 enjoy your meal!' : 'Reservation cancelled');
+        showToast(btn.dataset.action === 'checkin' ? 'Checked in \u2014 enjoy your meal!'
+          : orders ? 'Reservation cancelled \u2014 your food is now takeout' : 'Reservation cancelled');
         return load();
       })
       .catch(err => { showToast(err.message); btn.disabled = false; });

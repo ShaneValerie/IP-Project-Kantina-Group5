@@ -330,11 +330,16 @@ function renderReceipt() {
       // Pickup QR only while there's something to pick up (not for a cancelled order).
       document.getElementById('receipt-qr').hidden = !live.length;
       if (live.length && window.Qr) Qr.show(document.getElementById('receipt-qr'), c.ref, 'Pickup QR code for ' + c.ref);
+      // Refunds owed or done for cancelled orders of this checkout ("₱70 to be refunded by Kape Kanto").
+      const refunds = c.orders.filter(o => o.refund).map(o => o.refund.text);
       if (!live.length) {
         setText('receipt-title', 'This order was cancelled');
-        setText('receipt-sub', c.orders[0] && c.orders[0].cancel_reason ? c.orders[0].cancel_reason : 'Nothing was charged');
+        const reasons = [...new Set(c.orders.map(o => o.cancel_reason).filter(Boolean))];
+        const parts = reasons.concat(refunds);
+        setText('receipt-sub', parts.length ? parts.join(' · ') : 'Nothing was charged');
       } else {
-        setText('receipt-sub', 'Pickup ' + c.pickup_label + ' · ' + (live.length === 1 ? live[0].counter : live.length + ' counters'));
+        setText('receipt-sub', 'Pickup ' + c.pickup_label + ' · ' + (live.length === 1 ? live[0].counter : live.length + ' counters')
+          + (refunds.length ? ' · ' + refunds.join(' · ') : ''));
       }
       const label = !live.length ? 'Cancelled'
         : c.payment_status === 'paid' ? 'Total paid'
@@ -358,14 +363,14 @@ function renderTrackedOrder(o) {
   document.title = '#' + o.ref + ' — Kantina';
   setText('tracking-ref', '#' + o.ref + (o.stall.name ? ' · ' + o.stall.name : ''));
   setText('tracking-status', o.headline);
-  setText('tracking-eta', o.status === 'cancelled' && o.cancel_reason ? o.cancel_reason : o.eta_text);
+  setText('tracking-eta', o.eta_text);   // for a cancelled order: the reason, and the refund if one is owed
   setText('tracking-counter', o.counter);
   if (window.Qr) Qr.show(document.getElementById('tracking-qr'), o.ref, 'Pickup QR code for order ' + o.ref);
   const steps = document.getElementById('tracking-steps');
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);
   steps.innerHTML = o.timeline.map(t =>
-    `<li${t.done && t.key !== 'cancelled' ? ' class="done"' : ''}><span>${escapeHtml(t.title)}</span></li>`
+    `<li${t.done && t.key !== 'cancelled' && t.key !== 'refund' ? ' class="done"' : ''}><span>${escapeHtml(t.title)}</span></li>`
   ).join('');
   document.getElementById('tracking-timeline').innerHTML = o.timeline.map(t => `
       <div class="timeline-step${t.done ? '' : ' pending'}${t.current ? ' current' : ''}">
@@ -385,7 +390,8 @@ function renderTracking() {
   const ref = qs('ref');
   if (!ref) { location.replace('orders.html'); return; }
 
-  const isFinal = o => ['completed', 'cancelled'].includes(o.status);
+  // Keep refreshing a cancelled order while its refund is still owed, so "Refunded" shows up by itself.
+  const isFinal = o => o.status === 'completed' || (o.status === 'cancelled' && !o.refund_due);
   let sent = 0;        // id of the latest request sent
   let shown = 0;       // id of the request whose answer is on screen
   let done = false;    // order finished or not found: stop for good
@@ -438,7 +444,7 @@ function renderOrderCard(o, muted) {
   const prog = !muted ? `<div class="order-progress" aria-label="Order progress: step ${o.progress.step} of ${o.progress.total}">${Array.from({ length: o.progress.total }, (_, i) => `<span${i < o.progress.step ? ' class="filled"' : ''}></span>`).join('')}</div>` : '';
   const badge = o.status === 'ready' ? 'Ready ✓' : o.status_label;
   const detail = muted
-    ? escapeHtml(o.items_text) + ' · ' + Fmt.peso(o.total) + (o.refund_due ? ' · refund due' : '')
+    ? escapeHtml(o.items_text) + ' · ' + Fmt.peso(o.total) + (o.refund ? ' · ' + (o.refund.status === 'refunded' ? 'refunded' : 'refund due') : '')
     : escapeHtml(o.items_text) + ' · pickup ' + escapeHtml(o.pickup_day) + ' ' + Fmt.time12(o.pickup_time);
   const top = `<div class="order-card-top"><div><div class="order-card-title">#${escapeHtml(o.ref)}</div><div class="order-card-sub">${escapeHtml(o.stall.name)} · ${detail}</div></div><span class="badge ${BADGE_CLASS[o.status] || 'badge-completed'}">${escapeHtml(badge)}</span></div>`;
   if (!muted) return `<a class="order-card" href="tracking.html?ref=${encodeURIComponent(o.ref)}" style="display:block;color:inherit;">${top}${prog}</a>`;
