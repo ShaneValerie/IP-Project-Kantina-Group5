@@ -399,7 +399,7 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
   "stats": { "orders_this_term": 12, "active_orders": 1, "upcoming_reservations": 1 } }
 ```
 ### `PATCH /me`
-Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`. Used by **Edit profile** on the Profile page.
+Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "user": … }`. Used by the **Pickup alerts** toggle on the Profile page.
 
 ## QR codes (external QR code API)
 

@@ -40,7 +40,6 @@
     <div><span>Student ID</span><strong id="prof-sid"></strong></div>
     <button class="prof-id-btn" type="button" id="show-id"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Show ID</button>
   </div>
-  <button class="prof-edit" type="button" id="edit-profile" aria-label="Edit profile"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Edit profile</span></button>
   </header>
 
   <div class="scroll">
@@ -116,21 +115,6 @@
   <div class="id-dialog-qr" id="id-qr"></div>
   <form method="dialog"><button class="btn btn-primary" type="submit">Done</button></form>
 </dialog>
-<dialog class="id-dialog edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
-  <form id="edit-form" novalidate>
-    <h2 class="id-dialog-name" id="edit-title">Edit profile</h2>
-    <p class="id-dialog-sub">Your student ID and email can't be changed here.</p>
-    <div class="field">
-      <label for="ed-name">Name</label>
-      <input id="ed-name" type="text" autocomplete="name" maxlength="120" required>
-      <p class="field-error" data-edit-error="name"></p>
-    </div>
-    <div class="edit-actions">
-      <button class="btn btn-secondary" type="button" id="edit-cancel">Cancel</button>
-      <button class="btn btn-primary" type="submit" id="edit-save">Save</button>
-    </div>
-  </form>
-</dialog>
 <script src="js/api.js"></script>
 <script src="js/qr.js"></script>
 <script src="app.js"></script>
@@ -153,60 +137,7 @@
     toggle.classList.toggle('on', on);
   }
 
-
-  let me = null;   // the student as last loaded or saved
-
-  // ---------- Edit profile: name → PATCH /me ----------
-  const editDialog = document.getElementById('edit-dialog');
-  const editForm = document.getElementById('edit-form');
-  const ed = {
-    name: document.getElementById('ed-name'),
-  };
-  const editSave = document.getElementById('edit-save');
-
-  function showEditErrors(errors) {
-    editDialog.querySelectorAll('[data-edit-error]').forEach(el => {
-      el.textContent = (errors && errors[el.dataset.editError]) || '';
-    });
-  }
-
-  function openEdit(focusId) {
-    if (!me) return;
-    ed.name.value = me.name || '';
-    showEditErrors(null);
-    editDialog.showModal();
-    document.getElementById(focusId || 'ed-name').focus();
-  }
-  document.getElementById('edit-profile').addEventListener('click', () => openEdit());
-  document.getElementById('edit-cancel').addEventListener('click', () => editDialog.close());
-
-  editForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = ed.name.value.trim();
-    const errors = {};
-    if (name.length < 2) errors.name = 'Enter your name.';
-    showEditErrors(errors);
-    if (Object.keys(errors).length) return;
-
-    const changes = {};
-    if (name !== me.name) changes.name = name;
-    if (!Object.keys(changes).length) { editDialog.close(); return; }
-
-    editSave.disabled = true;
-    Api.patch('/me', changes)
-      .then(res => {
-        const u = res.user;
-        set('prof-name', u.name);
-        set('prof-avatar', u.initials);
-        set('id-name', u.name);
-        me = u;
-        Auth.save(Auth.token(), u);   // so Home greets them with the new name
-        editDialog.close();
-        showToast('Profile saved');
-      })
-      .catch(err => { showEditErrors(err.fields); if (!Object.keys(err.fields || {}).length) showToast(err.message); })
-      .finally(() => { editSave.disabled = false; });
-  });
+  let me = null;   // the signed-in student, used by the Show ID card
 
   Api.get('/me')
     .then(res => {

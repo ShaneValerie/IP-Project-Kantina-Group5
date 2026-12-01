@@ -1197,19 +1197,8 @@ a.order-card:hover{ border-color:var(--green); }
 .id-dialog-sub{ font-size:13px; color:var(--ink-soft); margin:4px 0 16px; }
 .id-dialog-qr{ width:190px; height:190px; margin:0 auto 18px; padding:12px; border:1.5px solid var(--border); border-radius:var(--radius-lg); }
 
-/* Edit profile: round icon in the corner on phones, labelled button on desktop */
-.page-profile .flow-head{ position:relative; }
-.prof-edit{
-  position:absolute; top:calc(env(safe-area-inset-top,0px) + 14px); right:20px;
-  width:34px; height:34px; border-radius:50%; padding:0; cursor:pointer;
-  background:rgba(255,255,255,0.16); border:none; color:var(--white);
-  display:flex; align-items:center; justify-content:center; gap:6px;
-}
-.prof-edit svg{ width:16px; height:16px; flex-shrink:0; }
-.prof-edit span{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-
 @media (min-width:860px){
-  /* one row: avatar + name on the left, ID strip and Edit profile on the right */
+  /* one row: avatar + name on the left, ID strip on the right */
   .page-profile .flow-head{ flex-direction:row; align-items:center; justify-content:flex-start; gap:28px; }
   .page-profile .flow-head .prof-head{ flex:1; min-width:0; gap:18px; }
   .page-profile .prof-avatar{ width:72px; height:72px; font-size:22px; border-width:4px; }
@@ -1217,13 +1206,6 @@ a.order-card:hover{ border-color:var(--green); }
   .page-profile .prof-id{ margin-top:0; padding:10px 10px 10px 16px; gap:24px; }
   .page-profile .prof-id strong{ font-size:18px; }
   .page-profile .prof-id-btn{ font-size:14px; padding:10px 14px; }
-  .prof-edit{
-    position:static; width:auto; height:auto; border-radius:var(--radius-md);
-    padding:10px 16px; background:transparent; border:1.5px solid rgba(255,255,255,0.55);
-    font-size:14px; font-weight:600;
-  }
-  .prof-edit:hover{ background:rgba(255,255,255,0.1); }
-  .prof-edit span{ position:static; width:auto; height:auto; overflow:visible; clip:auto; }
   .page-profile .prof-cols{ display:grid; grid-template-columns:1fr 1fr; gap:32px; align-items:start; }
   .page-profile .prof-col{ display:block; }
   .page-profile .prof-body .section-label:first-child{ margin-top:8px; }
@@ -1313,14 +1295,6 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 }
 .topnav-signout:hover{ color:var(--green); border-color:var(--green); }
 .topnav-actions{ display:flex; align-items:center; gap:10px; }
-
-/* ---------- Profile: Edit profile dialog ---------- */
-.edit-dialog{ width:min(380px, calc(100% - 32px)); text-align:left; }
-.edit-dialog .id-dialog-name, .edit-dialog .id-dialog-sub{ text-align:center; }
-.edit-dialog .field{ margin-top:14px; }
-.edit-dialog .field input{ padding:11px 12px; }
-.edit-actions{ display:flex; gap:10px; margin-top:20px; }
-.edit-actions .btn{ flex:1; }
 
 /* ---------- Real QR codes (js/qr.js, from GET /qr) ---------- */
 .qr-img{ width:100%; height:100%; display:block; object-fit:contain; }
