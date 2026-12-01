@@ -75,7 +75,7 @@
   ];
 
   // Button on each card → status sent to PATCH /seller/orders/{id}/status
-  const NEXT_STATUS = { accept: "paid", start: "preparing", markReady: "ready", complete: "completed", cancelOrder: "cancelled" };
+  const NEXT_STATUS = { accept: "paid", start: "preparing", markReady: "ready", complete: "completed", cancelOrder: "cancelled", markUnclaimed: "unclaimed" };
 
   let orders = [];
   let busy = false;          // an action is in flight: don't redraw over it
@@ -105,11 +105,20 @@
   // ---------- toast ----------
   const toast = document.getElementById("toast");
   let toastTimer = null;
-  function showToast(message) {
-    toast.textContent = message;
+  // showToast("Saved") or showToast("…", { label: "Undo", onClick }) for a button in the toast.
+  function showToast(message, action) {
+    toast.replaceChildren(document.createTextNode(message));
+    if (action) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast__btn";
+      btn.textContent = action.label;
+      btn.addEventListener("click", () => { toast.hidden = true; action.onClick(); });
+      toast.appendChild(btn);
+    }
     toast.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, action ? 15000 : 4000);   // 15 s to press Undo
   }
 
   // ---------- loading ----------
@@ -135,15 +144,23 @@
   function statusText(order) {
     switch (order.status) {
       case "pending":
-        return order.payment_method === "counter"
-          ? `Pay at counter · ${Fmt.peso(order.total)}`
+        // #82: counter orders are cooked first and paid at pickup.
+        return order.pay_at_pickup
+          ? "Not paid yet: pay at pickup"   // the amount is on the green "Collect" line
           : `Awaiting GCash payment · ${Fmt.peso(order.total)}`;
       case "paid":
         return `${order.payment_method === "gcash" ? "GCash" : "Cash"} · ${Fmt.peso(order.total)} paid`;
       case "preparing":
         return `Cooking for ${order.minutes_in_status} min`;
-      case "ready":
-        return `Waiting ${order.minutes_in_status} min`;
+      case "ready": {
+        let text = `Waiting ${order.minutes_in_status} min`;
+        // #88: say from when it can be closed as not picked up.
+        if (!order.can_mark_unclaimed && order.unclaimed_from) {
+          const when = Fmt.ampm(order.unclaimed_from.slice(11, 16));
+          text += ` · "Not picked up" from ${order.is_today ? when : order.pickup_day + " " + when}`;
+        }
+        return text;
+      }
       default:
         return "";
     }
@@ -193,7 +210,7 @@
       // before the orders for another day, so they aren't started by mistake.
       let dividerShown = false;
       inColumn.forEach((order, index) => {
-        if (!dividerShown && order.pickup_day !== "Today" && (col.status === "pending" || col.status === "paid")) {
+        if (!dividerShown && !order.is_today && (col.status === "pending" || col.status === "paid")) {
           list.appendChild(el("p", "column__divider", "For later"));
           dividerShown = true;
         }
@@ -221,7 +238,7 @@
 
     // Pickup day and time: a different day is highlighted, so it isn't cooked too early.
     const pickup = el("p", "card__pickup", pickupText(order));
-    if (order.pickup_day !== "Today") pickup.classList.add("is-other-day");
+    if (!order.is_today) pickup.classList.add("is-other-day");
     card.appendChild(pickup);
 
     // What to cook: quantity, name, add-ons. Kitchen notes are collected below.
@@ -251,6 +268,11 @@
 
     card.appendChild(el("p", "card__meta", statusText(order)));
 
+    // #82: an unpaid counter order: the amount to take when the student picks it up.
+    if (order.pay_at_pickup && order.collect > 0) {
+      card.appendChild(el("p", "card__collect", `Collect ${Fmt.peso(order.collect)} at pickup`));
+    }
+
     // A question on this card (#91 start another day's order, #89 cancel).
     if (confirming && confirming.id === order.id) {
       card.appendChild(confirmBox(order, confirming.kind));
@@ -260,8 +282,13 @@
     const action = getAction(order);
     if (action) card.appendChild(actionButton(action, order));
 
-    // #89: a stall can cancel an order it hasn't started (e.g. out of an ingredient).
-    if (order.status === "pending" || order.status === "paid") {
+    // #88: a Ready order nobody came for (allowed from 30 min after the pickup time).
+    if (order.can_mark_unclaimed) {
+      card.appendChild(actionButton({ label: "Not picked up", action: "askUnclaimed", style: "outline" }, order));
+    }
+
+    // #89: cancel (e.g. out of an ingredient): pending, paid, and now also preparing (the API decides: can_cancel).
+    if (order.can_cancel) {
       card.appendChild(actionButton({ label: "Cancel order", action: "askCancel", style: "link" }, order));
     }
 
@@ -272,12 +299,17 @@
     const ask = el("div", kind === "cancel" ? "card__confirm card__confirm--danger" : "card__confirm");
     ask.setAttribute("role", "alert");
     const row = el("div", "card__confirm-row");
-    if (kind === "cancel") {
+    if (kind === "unclaimed") {
+      ask.appendChild(el("p", null, `Close order #${order.id} as not picked up? The food was made, so the stock isn't returned and there's no refund.`));
+      row.appendChild(actionButton({ label: "Keep waiting", action: "closeQuestion", style: "outline" }, order));
+      row.appendChild(actionButton({ label: "Not picked up", action: "markUnclaimed", style: "danger" }, order));
+    } else if (kind === "cancel") {
       // Paid → the student gets their money back, and the stall sees it on the Refunds page.
+      const cooking = order.status === "preparing" ? " It's already being cooked." : "";
       const money = order.paid
         ? "The student already paid, so the refund will be listed on the Refunds page (with the exact amount)."
         : "The student hasn't paid, so nothing needs to be refunded.";
-      ask.appendChild(el("p", null, `Cancel order #${order.id}? ${money} This can't be undone.`));
+      ask.appendChild(el("p", null, `Cancel order #${order.id}?${cooking} ${money} The student gets an email. This can't be undone.`));
       row.appendChild(actionButton({ label: "Keep order", action: "closeQuestion", style: "outline" }, order));
       row.appendChild(actionButton({ label: "Cancel order", action: "cancelOrder", style: "danger" }, order));
     } else {
@@ -299,15 +331,20 @@
 
   function getAction(order) {
     const status = order.status;
-    // Pending GCash orders are still waiting for the student to pay: the API refuses Accept.
-    if (status === "pending") return order.can_accept ? { label: "Accept", action: "accept", style: "solid" } : null;
-    if (status === "paid") {
-      return order.pickup_day === "Today"
+    // Start: a paid order, or (#82) a counter order that will be paid at pickup.
+    // A pending GCash order is still waiting for the student to pay: no button (can_start is false).
+    if ((status === "pending" || status === "paid") && order.can_start) {
+      return order.is_today
         ? { label: "Start", action: "start", style: "solid" }
         : { label: "Start", action: "confirmStart", style: "solid" };   // asks first (#91)
     }
     if (status === "preparing") return { label: "Mark ready", action: "markReady", style: "solid" };
-    if (status === "ready") return { label: "Complete", action: "complete", style: "outline" };
+    if (status === "ready") {
+      // #82: an unpaid counter order is paid when it's picked up (the API records it in Kantina and the ERP).
+      return order.pay_at_pickup
+        ? { label: `Paid ${Fmt.peso(order.collect)} and picked up`, action: "complete", style: "solid" }
+        : { label: "Complete", action: "complete", style: "outline" };
+    }
     return null;
   }
 
@@ -323,6 +360,7 @@
     const id = Number(btn.dataset.id);
     if (btn.dataset.action === "confirmStart") return setConfirming({ id, kind: "start" });
     if (btn.dataset.action === "askCancel") return setConfirming({ id, kind: "cancel" });
+    if (btn.dataset.action === "askUnclaimed") return setConfirming({ id, kind: "unclaimed" });
     if (btn.dataset.action === "closeQuestion") return setConfirming(null);
 
     const status = NEXT_STATUS[btn.dataset.action];
@@ -336,6 +374,16 @@
       await Api.patch(`/seller/orders/${btn.dataset.id}/status`, { status });
       if (status === "cancelled") {
         showToast(wasPaid ? `Order #${id} cancelled. The refund is on the Refunds page.` : `Order #${id} cancelled.`);
+      }
+      if (status === "unclaimed") {
+        // It leaves the board. The same day, the stall can still hand it over if the student turns up.
+        showToast(`Order #${id} closed as not picked up.`, {
+          label: "Student came after all",
+          onClick: () => Api.patch(`/seller/orders/${id}/status`, { status: "completed" })
+            .then(() => showToast(`Order #${id} picked up.`))
+            .catch(err => showToast(err.message))
+            .finally(load),
+        });
       }
     } catch (err) {
       showToast(err.message);
