@@ -178,15 +178,8 @@ final class Seller
                     // The checkout is paid once nothing in it is still owed (see Orders::settleCounterCheckout).
                     Orders::settleCounterCheckout((int) $order['checkout_id']);
                 }
-                if ($to === 'completed') {
-                    // Picked up: add the order to the student's history in Kantina CRM (same transaction, so it can't be lost).
-                    Crm::enqueueOrderCompleted($order);
-                }
+                // A completed order is part of the student's customer history (CRM module) from now on.
             });
-            if ($to === 'completed') {
-                // Try right away; if the CRM is offline the outbox retries later.
-                Outbox::process([Crm::orderOutboxRef($order['ref'])], 1, 3);
-            }
             if ($to === 'ready' && class_exists('Notifier')) {
                 Notifier::orderReady((int) $order['id']);
             }

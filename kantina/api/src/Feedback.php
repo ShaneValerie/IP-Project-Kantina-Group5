@@ -1,13 +1,11 @@
 <?php
 /**
- * Student feedback → Kantina CRM tickets.
+ * Student feedback. Each message is a ticket in the CRM module (TCK-0007).
  *
- *   POST /feedback   save the feedback and queue it for the CRM (one transaction),
- *                    then try to deliver it right away
- *   GET  /feedback   my feedback, with the CRM's status and reply
+ *   POST /feedback   send feedback (optionally about one of my orders)
+ *   GET  /feedback   my feedback, with its status and the canteen's reply
  *
- * The CRM turns it into a ticket (TCK-…) and sends replies back with the
- * ticket.updated webhook (Integrations::handleCrm → Crm::applyTicket).
+ * The canteen admin replies on the admin pages (Feedback tickets, see Crm::reply).
  */
 final class Feedback
 {
@@ -28,7 +26,7 @@ final class Feedback
     {
         return [
             'id' => (int) $f['id'],
-            'ref' => Crm::feedbackRef((int) $f['id']),
+            'ticket_no' => Crm::ticketNo((int) $f['id']),
             'order_ref' => $f['order_ref'],
             'stall' => $f['stall_id'] ? ['id' => $f['stall_id'], 'name' => $f['stall_name'] ?? null] : null,
             'category' => $f['category'],
@@ -36,10 +34,8 @@ final class Feedback
             'rating' => $f['rating'] === null ? null : (int) $f['rating'],
             'message' => $f['message'],
             'status' => $f['status'],
-            // No ticket number yet = still waiting in the outbox (CRM offline).
-            'status_label' => $f['crm_ticket_no'] ? self::LABELS[$f['status']] : 'Sending…',
+            'status_label' => self::LABELS[$f['status']],
             'reply' => $f['reply'],
-            'ticket_no' => $f['crm_ticket_no'],
             'created_at' => iso($f['created_at']),
             'updated_at' => iso($f['updated_at']),
         ];
@@ -77,28 +73,14 @@ final class Feedback
             }
         }
 
-        $id = Db::tx(function () use ($d, $uid, $stallId) {
-            $id = Db::insert('feedback', [
-                'user_id' => $uid,
-                'order_ref' => $d['order_ref'] ?? null,
-                'stall_id' => $stallId,
-                'category' => $d['category'],
-                'rating' => $d['rating'] ?? null,
-                'message' => $d['message'],
-            ]);
-            // Same transaction: the feedback and its message to the CRM are saved together.
-            Outbox::enqueue('crm.ticket.create', 'CRM-' . Crm::feedbackRef($id), [
-                'customer' => Crm::customer($uid),
-                'external_ref' => Crm::feedbackRef($id),
-                'order_ref' => $d['order_ref'] ?? null,
-                'stall_id' => $stallId,
-                'category' => $d['category'],
-                'rating' => $d['rating'] ?? null,
-                'message' => $d['message'],
-            ]);
-            return $id;
-        });
-        Outbox::process(['CRM-' . Crm::feedbackRef($id)], 1, 3);
+        $id = Db::insert('feedback', [
+            'user_id' => $uid,
+            'order_ref' => $d['order_ref'] ?? null,
+            'stall_id' => $stallId,
+            'category' => $d['category'],
+            'rating' => $d['rating'] ?? null,
+            'message' => $d['message'],
+        ]);
 
         return [['feedback' => self::format(Db::one(self::sql() . ' WHERE f.id = ?', [$id]))], 201];
     }
