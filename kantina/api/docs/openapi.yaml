@@ -402,6 +402,18 @@ paths:
         '409': { description: account_exists }
         '502': { description: google_unavailable }
         '503': { description: google_not_configured }
+  /qr:
+    get:
+      tags: [Auth]
+      summary: A real QR code for a reference (order, checkout, reservation, student ID), from the goQR.me QR code API
+      parameters: [ { name: data, in: query, required: true, schema: { type: string, maxLength: 40, pattern: '^[A-Za-z0-9-]+$', example: KTN-90214 } } ]
+      responses:
+        '200':
+          description: OK (cached = from Kantina's copy)
+          content: { application/json: { schema: { type: object, properties: { data: { type: string }, image: { type: string, description: 'data:image/svg+xml;base64,…' }, cached: { type: boolean } } } } }
+        '401': { description: Not signed in }
+        '422': { description: Odd characters or too long }
+        '502': { description: qr_unavailable }
   /auth/me:
     get:
       tags: [Auth]

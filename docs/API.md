@@ -45,6 +45,7 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/reservations/{ref}` | One reservation | Student |
 | POST | `/reservations/{ref}/check-in` | Check in at the table | Student |
 | DELETE | `/reservations/{ref}` | Cancel a reservation | Student |
+| GET | `/qr` | A real QR code for a reference (from the QR code API) | Yes |
 | GET | `/me` | Profile, stats, favourite stalls and loyalty points | Student |
 | PATCH | `/me` | Update name, email, course, graduation year or pickup alerts | Student |
 | POST / DELETE | `/me/favourites/{stallId}` | Add / remove a favourite stall | Student |
@@ -415,6 +416,18 @@ Opens 15 minutes before the start time → `{ "reservation": … }`. Too early �
 Send any of `{ "name": "…", "email": "…", "notify_ready": false, "program": "BS Information Technology", "grad_year": 2027 }` → `{ "user": … }`.
 `program` (course, max 60) and `grad_year` (2020–2040) are optional; send `""` or `null` to clear them. Used by **Edit profile** on the Profile page.
 ### `POST /me/favourites/{stallId}` and `DELETE /me/favourites/{stallId}` → `{ "favourites": [ … ] }`
+
+## QR codes (external QR code API)
+
+### `GET /qr?data=KTN-90214`
+For any signed-in user. Returns a real QR code for a reference: order (`KTN-…`), checkout (`CHK-…`), reservation (`RSV-…`) or student ID.
+```json
+{ "data": "KTN-90214", "image": "data:image/svg+xml;base64,PD94bWwg…", "cached": false }
+```
+- The first time, Kantina asks the **goQR.me QR code API** (`https://api.qrserver.com/v1/create-qr-code/?data=…&format=svg`) and keeps the picture in `kv_store`. After that it answers from its own copy (`"cached": true`).
+- `data`: letters, digits and `-` only, max 40 → otherwise `422`.
+- The QR API not answering (and no copy yet) → `502 qr_unavailable`; the pages then show the reference as text.
+- Used on the receipt, tracking, reservation-confirmed and Profile → Show ID pages (`js/qr.js`).
 
 ## Feedback (Kantina CRM tickets)
 

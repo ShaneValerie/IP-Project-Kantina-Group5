@@ -44,6 +44,7 @@ flowchart LR
 
   BREVO[Brevo<br/>transactional email API]
   GOOGLE[Google Identity Services<br/>Sign in with Google]
+  QRAPI[goQR.me<br/>QR code API]
 
   S --> FE
   T --> FE
@@ -56,6 +57,7 @@ flowchart LR
   API -- "HTTPS + api-key<br/>receipts, order ready, reservations" --> BREVO
   FE -- "Google button<br/>ID token" --> GOOGLE
   API -- "HTTPS<br/>check the ID token (tokeninfo)" --> GOOGLE
+  API -- "HTTPS<br/>QR picture for a reference, cached" --> QRAPI
   A --> EADM
   A --> CADM
   EAPI --- EDB
@@ -179,6 +181,10 @@ Every email is stored in the `notifications` table. Without an API key, the emai
 
 Without a Client ID in the config, the Google button is simply hidden.
 
+### 2.8 QR codes (Kantina → goQR.me)
+
+The receipt, tracking, reservation and student ID pages show a real QR code for their reference (`CHK-…`, `KTN-…`, `RSV-…`, the student ID). The page calls `GET /qr?data=…`; Kantina asks the QR code API (`api.qrserver.com`) for an SVG **once**, stores it in `kv_store`, and serves later requests from that copy. If the API is down, the pages show the reference as text.
+
 ---
 
 ## 3. Middleware and cross-cutting concerns
@@ -215,6 +221,7 @@ Without a Client ID in the config, the Google button is simply hidden.
 | Authentication | **JWT** (HS256), bcrypt passwords | Stateless API sessions for the student app and console |
 | Integration security | API keys, **HMAC-SHA256** webhook signatures | Systems trust only each other |
 | Email (third-party cloud API) | **Brevo transactional email API** | Order and reservation emails over HTTPS; free tier |
+| QR codes (third-party API) | **goQR.me QR code API** (`api.qrserver.com`) | Real pickup, check-in and student ID QR codes; free, no key; cached in `kv_store` |
 | Sign-in (third-party cloud API) | **Google Identity Services** ("Sign in with Google") + Google's tokeninfo API | Students sign in with their Google account; no extra password to remember; free |
 | Payments | Simulated GCash step (PayMongo test mode as a stretch goal) | Shows the payment flow without real money |
 | API documentation | **OpenAPI 3** + Swagger UI (`kantina/api/docs/`) | Interactive docs to try every endpoint |

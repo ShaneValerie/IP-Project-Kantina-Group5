@@ -43,7 +43,7 @@
   <div class="scroll">
     <div class="rsv-body">
       <div class="rsv-qr-wrap">
-        <div class="rsv-qr"><svg class="qr-svg" viewBox="0 0 21 21" role="img" aria-label="Sample check-in QR code" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><g fill="#132A1E"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/><path d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM9 1h1v2H9zM11 3h2v1h-2zM8 5h1v3H8zM10 8h3v1h-3zM14 9h2v2h-2zM17 8h3v1h-3zM9 10h1v3H9zM12 11h1v2h-1zM1 9h3v1H1zM5 10h2v2H5zM15 13h1v3h-1zM18 12h2v2h-2zM10 15h3v1h-3zM9 17h2v3H9zM13 18h3v1h-3zM17 16h1v4h-1zM19 19h1v1h-1z"/></g></svg></div>
+        <div class="rsv-qr" id="rc-qr"></div>
         <p class="rsv-qr-note">Show this to check in at your table</p>
       </div>
       <div class="rsv-detail">
@@ -92,6 +92,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="js/api.js"></script>
+<script src="js/qr.js"></script>
 <script src="app.js"></script>
 <script>
 // Reservation details: GET /reservations/{ref}. Cancel → DELETE /reservations/{ref}.
@@ -111,6 +112,7 @@
     set('rc-title', active ? 'Table ' + r.table + ' is yours!' : 'Table ' + r.table + ' \u00b7 ' + r.status_label);
     set('rc-sub', r.day_label + ' ' + Fmt.ampm(r.time) + ' \u2013 ' + Fmt.ampm(r.end_time) + ' \u00b7 ' + people(r.party_size));
     set('rc-ref', '#' + r.ref);
+    Qr.show(document.getElementById('rc-qr'), r.ref, 'Check-in QR code for reservation ' + r.ref);
     set('rc-table-2', r.table + ' \u00b7 ' + r.seats + ' seats \u00b7 Lawrence Bunzel Canteen');
     set('rc-daytime', r.day_label + ' \u00b7 ' + Fmt.ampm(r.time));
     set('rc-party-2', people(r.party_size));
