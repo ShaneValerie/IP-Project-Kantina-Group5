@@ -382,6 +382,17 @@ http('POST', "$K/integrations/crm/webhook", $body, $headers);   // put the point
 [$s] = http('POST', "$K/integrations/crm/webhook", '{"id":"evt_fake","event":"customer.updated","data":{}}', ['X-Kantina-Signature' => 't=' . time() . ',v1=' . str_repeat('0', 64)]);
 check('CRM webhook with a forged signature is rejected (401)', $s === 401, "HTTP $s");
 
+// ------------------------------------------------------------------ QR codes (external QR API)
+section('QR codes');
+[$s] = http('GET', "$K/qr?data=KTN-SMOKE");
+check('QR without signing in → 401', $s === 401, "HTTP $s");
+[$s, $b] = http('GET', "$K/qr?data=" . rawurlencode('<script>'), null, bearer($student));
+check('QR refuses odd text (422)', $s === 422, "HTTP $s");
+[$s, $b] = http('GET', "$K/qr?data=KTN-SMOKE", null, bearer($student));
+check('QR code made by the QR API', $s === 200 && str_starts_with($b['image'] ?? '', 'data:image/svg+xml;base64,'), ($b['error']['message'] ?? '') . " HTTP $s");
+[$s, $b] = http('GET', "$K/qr?data=KTN-SMOKE", null, bearer($student));
+check('the same QR again comes from Kantina\'s copy', $s === 200 && ($b['cached'] ?? false) === true, "HTTP $s");
+
 // ------------------------------------------------------------------ analytics + status
 section('Analytics & integration status');
 [$s, $b] = http('GET', "$K/seller/analytics?range=7", null, bearer($staff1));

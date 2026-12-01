@@ -127,7 +127,7 @@
 <dialog class="id-dialog" id="id-dialog" aria-label="Student ID">
   <p class="id-dialog-name" id="id-name"></p>
   <p class="id-dialog-sub" id="id-sub"></p>
-  <div class="id-dialog-qr"><svg class="qr-svg" viewBox="0 0 21 21" role="img" aria-label="Sample student ID QR code" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><g fill="#132A1E"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/><path d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM9 1h1v2H9zM11 3h2v1h-2zM8 5h1v3H8zM10 8h3v1h-3zM14 9h2v2h-2zM17 8h3v1h-3zM9 10h1v3H9zM12 11h1v2h-1zM1 9h3v1H1zM5 10h2v2H5zM15 13h1v3h-1zM18 12h2v2h-2zM10 15h3v1h-3zM9 17h2v3H9zM13 18h3v1h-3zM17 16h1v4h-1zM19 19h1v1h-1z"/></g></svg></div>
+  <div class="id-dialog-qr" id="id-qr"></div>
   <form method="dialog"><button class="btn btn-primary" type="submit">Done</button></form>
 </dialog>
 <dialog class="id-dialog edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
@@ -161,6 +161,7 @@
   </form>
 </dialog>
 <script src="js/api.js"></script>
+<script src="js/qr.js"></script>
 <script src="app.js"></script>
 <script>
 // Profile: GET /me for the name, program, student ID, counts and favourite stalls.
@@ -169,7 +170,11 @@
   Auth.requireStudent();
   const set = (id, text) => { document.getElementById(id).textContent = text; };
   const dialog = document.getElementById('id-dialog');
-  document.getElementById('show-id').addEventListener('click', () => dialog.showModal());
+  document.getElementById('show-id').addEventListener('click', () => {
+    dialog.showModal();
+    // The QR is made only when the card is opened (most visits never open it).
+    if (me) Qr.show(document.getElementById('id-qr'), me.student_id, 'QR code for student ID ' + me.student_id);
+  });
   const toggle = document.getElementById('notif-toggle');
   const PLACEHOLDER = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 3v8a2.5 2.5 0 0 0 2.5 2.5V21M4 3v5M6.5 3v5M4 6.5h2.5M15 3c-1.6 1-1.6 3.5-1.6 5.2 0 1.4.7 2.3 1.6 2.6V21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 

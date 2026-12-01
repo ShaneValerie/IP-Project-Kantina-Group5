@@ -212,6 +212,9 @@ function renderReceipt() {
       const c = receiptCheckout = res.checkout;
       const live = c.orders.filter(o => o.status !== 'cancelled');
       setText('receipt-ref', 'Show this at the counter · Ref #' + c.ref);
+      // Pickup QR only while there's something to pick up (not for a cancelled order).
+      document.getElementById('receipt-qr').hidden = !live.length;
+      if (live.length && window.Qr) Qr.show(document.getElementById('receipt-qr'), c.ref, 'Pickup QR code for ' + c.ref);
       if (!live.length) {
         setText('receipt-title', 'This order was cancelled');
         setText('receipt-sub', c.orders[0] && c.orders[0].cancel_reason ? c.orders[0].cancel_reason : 'Nothing was charged');
@@ -242,6 +245,7 @@ function renderTrackedOrder(o) {
   setText('tracking-status', o.headline);
   setText('tracking-eta', o.status === 'cancelled' && o.cancel_reason ? o.cancel_reason : o.eta_text);
   setText('tracking-counter', o.counter);
+  if (window.Qr) Qr.show(document.getElementById('tracking-qr'), o.ref, 'Pickup QR code for order ' + o.ref);
   const steps = document.getElementById('tracking-steps');
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);

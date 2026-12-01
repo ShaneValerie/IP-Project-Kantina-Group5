@@ -24,6 +24,7 @@ $modules = [
     'Profile',
     'Crm',
     'Feedback',
+    'Qr',
     'Seller',
     'Notifier',
 ];
