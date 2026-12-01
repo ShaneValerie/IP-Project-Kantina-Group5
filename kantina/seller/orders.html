@@ -126,22 +126,37 @@
   }
 
   // ---------- rendering ----------
-  function metaText(order) {
-    const method = order.payment_method === "gcash" ? "GCash" : "Cash";
+  // One line about where the order is in its step (payment, cooking time, waiting time).
+  function statusText(order) {
     switch (order.status) {
       case "pending":
         return order.payment_method === "counter"
-          ? `${order.items_text} · Pay at counter`
-          : `${order.items_text} · Awaiting GCash payment`;
+          ? `Pay at counter · ${Fmt.peso(order.total)}`
+          : `Awaiting GCash payment · ${Fmt.peso(order.total)}`;
       case "paid":
-        return `${method} ${Fmt.peso(order.total)}`;
+        return `${order.payment_method === "gcash" ? "GCash" : "Cash"} · ${Fmt.peso(order.total)} paid`;
       case "preparing":
-        return `${order.pickup_time} · ${order.minutes_in_status} min`;
+        return `Cooking for ${order.minutes_in_status} min`;
       case "ready":
         return `Waiting ${order.minutes_in_status} min`;
       default:
-        return order.items_text;
+        return "";
     }
+  }
+
+  // "Today · 12:30 PM", "Tomorrow · 7:00 AM", "Wed 3 · 11:00 AM" (+ table when it's for a reservation)
+  function pickupText(order) {
+    let text = `${order.pickup_day} · ${Fmt.ampm(order.pickup_time)}`;
+    if (order.table) text += ` · Table ${order.table}`;
+    return text;
+  }
+
+  // Small helper: an element with a class and text (textContent, so whatever a student typed stays plain text).
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
   function render() {
@@ -179,29 +194,54 @@
   }
 
   function buildCard(order, status, indexInColumn) {
-    const card = document.createElement("article");
-    card.className = "card";
+    const card = el("article", "card");
     card.dataset.id = order.id;
 
     const isQueuedPrep = status === "preparing" && indexInColumn > 0;
     if (status === "preparing" && indexInColumn === 0) card.classList.add("is-active");
     if (isQueuedPrep) card.classList.add("is-queued");
 
-    const idEl = document.createElement("p");
-    idEl.className = "card__id";
-    idEl.textContent = `#${order.id}`;
-    card.appendChild(idEl);
+    // #90214 · Ana R.
+    const head = el("div", "card__head");
+    head.appendChild(el("p", "card__id", `#${order.id}`));
+    if (order.customer) head.appendChild(el("p", "card__customer", order.customer));
+    card.appendChild(head);
 
-    const metaEl = document.createElement("p");
-    metaEl.className = "card__meta";
-    metaEl.textContent = metaText(order);
-    card.appendChild(metaEl);
+    // Pickup day and time: a different day is highlighted, so it isn't cooked too early.
+    const pickup = el("p", "card__pickup", pickupText(order));
+    if (order.pickup_day !== "Today") pickup.classList.add("is-other-day");
+    card.appendChild(pickup);
+
+    // What to cook: quantity, name, add-ons. Kitchen notes are collected below.
+    const list = el("ul", "card__items");
+    const notes = [];
+    order.items.forEach(item => {
+      const li = el("li", "card__item");
+      li.appendChild(el("span", "card__qty", `${item.qty}×`));
+      const name = el("span", "card__name", item.name);
+      if (item.addons && item.addons.length) {
+        name.appendChild(el("span", "card__addons", `+ ${item.addons.join(", ")}`));
+      }
+      li.appendChild(name);
+      list.appendChild(li);
+      if (item.note) notes.push(order.items.length > 1 ? `${item.name}: ${item.note}` : item.note);
+    });
+    card.appendChild(list);
+
+    // Kitchen note (e.g. "ALLERGY no egg"): hard to miss, in every column.
+    notes.forEach(note => {
+      const box = el("p", "card__note");
+      box.setAttribute("role", "note");
+      box.appendChild(el("strong", null, "Note: "));
+      box.appendChild(document.createTextNode(note));
+      card.appendChild(box);
+    });
+
+    card.appendChild(el("p", "card__meta", statusText(order)));
 
     const action = getAction(order, isQueuedPrep);
     if (action) {
-      const btn = document.createElement("button");
-      btn.className = `card__btn card__btn--${action.style}`;
-      btn.textContent = action.label;
+      const btn = el("button", `card__btn card__btn--${action.style}`, action.label);
       btn.dataset.action = action.action;
       btn.dataset.id = order.id;
       card.appendChild(btn);
