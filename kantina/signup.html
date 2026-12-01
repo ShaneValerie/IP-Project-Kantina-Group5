@@ -26,13 +26,13 @@
       </div>
       <div class="field">
         <label for="su-id">Student ID</label>
-        <input id="su-id" type="text" placeholder="e.g. 24101234" autocomplete="username" inputmode="numeric" maxlength="8" required>
+        <input id="su-id" type="text" placeholder="e.g. 24101234" autocomplete="username" inputmode="numeric" required>
         <p class="field-error" data-error="student_id"></p>
       </div>
       <div class="field">
         <label for="su-email">Email</label>
-        <input id="su-email" type="email" placeholder="you@usc.edu.ph" autocomplete="email" maxlength="120" required>
-        <p class="field-hint">Receipts and "order ready" emails go here.</p>
+        <input id="su-email" type="email" placeholder="24101234@usc.edu.ph" autocomplete="email" maxlength="120" required>
+        <p class="field-hint">Filled in from your student ID. Change it if yours is different. Receipts and "order ready" emails go here.</p>
         <p class="field-error" data-error="email"></p>
       </div>
       <div class="field">
@@ -105,6 +105,40 @@
     errorEl.textContent = message;
     errorEl.hidden = !message;
   }
+
+  /** Message under one field only (used while typing). */
+  function setFieldError(key, message) {
+    var el = document.querySelector('[data-error="' + key + '"]');
+    el.textContent = message;
+    input[key].setAttribute('aria-invalid', message ? 'true' : 'false');
+  }
+
+  // ---------- student ID: digits only, 8 of them ----------
+  // ---------- email: filled in as <student ID>@usc.edu.ph ----------
+  var SCHOOL_DOMAIN = '@usc.edu.ph';
+  var emailEdited = false;   // true once the student types their own email
+
+  input.student_id.addEventListener('input', function () {
+    // Keep only digits, so "24-101234" or "2410 1234" (pasted) becomes "24101234".
+    var digits = input.student_id.value.replace(/\D/g, '').slice(0, 8);
+    if (digits !== input.student_id.value) input.student_id.value = digits;
+    if (digits.length === 8) setFieldError('student_id', '');
+    if (!emailEdited) {
+      input.email.value = digits ? digits + SCHOOL_DOMAIN : '';
+      setFieldError('email', '');
+    }
+  });
+
+  // When the student leaves the box, say right away if it isn't 8 digits.
+  input.student_id.addEventListener('blur', function () {
+    var n = input.student_id.value.length;
+    if (n > 0 && n !== 8) setFieldError('student_id', 'Your student ID is 8 digits (you typed ' + n + ').');
+  });
+
+  // Typing in the email box stops the auto-fill; emptying it turns it back on.
+  input.email.addEventListener('input', function () {
+    emailEdited = input.email.value.trim() !== '';
+  });
 
   /** Quick checks before calling the API (the API checks again: the page can't be trusted). */
   function check(v) {

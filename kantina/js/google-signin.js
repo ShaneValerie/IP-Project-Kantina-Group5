@@ -26,7 +26,7 @@
     '  <p class="field-hint" id="google-email"></p>' +
     '  <div class="field">' +
     '    <label for="g-id">Student ID</label>' +
-    '    <input id="g-id" type="text" placeholder="e.g. 24101234" inputmode="numeric" maxlength="8" required>' +
+    '    <input id="g-id" type="text" placeholder="e.g. 24101234" inputmode="numeric" required>' +
     '    <p class="field-error" data-gerror="student_id"></p>' +
     '  </div>' +
     '  <div class="field">' +
@@ -38,6 +38,13 @@
     '</form>';
 
   var errorEl = document.getElementById('google-error');
+
+  // Student ID box: digits only, at most 8 (same as the Create account page).
+  area.addEventListener('input', function (e) {
+    if (e.target.id !== 'g-id') return;
+    var digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+    if (digits !== e.target.value) e.target.value = digits;
+  });
   var finishForm = document.getElementById('google-finish');
   var finishBtn = document.getElementById('g-finish-btn');
 
