@@ -108,7 +108,7 @@ Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 u
 php tests/smoke.php                    # dev.sh ports 8000 / 8001 / 8002
 php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://localhost/IP-Project-Kantina-Group5/erp http://localhost/IP-Project-Kantina-Group5/crm
 ```
-It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations (party size, daily limit, food for a table, cancelling a table), refunds in the store console, ERP analytics, CRM order history and feedback tickets, and the CRM's API key check (105 checks).
+It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations (party size, daily limit, food for a table, cancelling a table), refunds in the store console, pay-at-pickup counter orders, stalls cancelling while preparing (with the email), "not picked up" timing, kitchen capacity per slot, ERP analytics, CRM order history and feedback tickets, and the CRM's API key check (122 checks).
 
 **Integrations status page**: `kantina/admin/integrations.html` (sign in with a staff account). It shows ERP (and CRM) health, the outbox with *Retry now*, received webhooks, emails, and *Sync from ERP now*.
 

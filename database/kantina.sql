@@ -150,14 +150,16 @@ CREATE TABLE checkouts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=10001;
 
 -- A kitchen ticket for one stall. Status workflow:
--- pending -> paid -> preparing -> ready -> completed  (or cancelled)
+--   GCash:   pending -> paid -> preparing -> ready -> completed
+--   Counter: pending -> preparing -> ready -> completed (paid when picked up)
+--   cancelled (from pending / paid / preparing); unclaimed (ready but never picked up)
 CREATE TABLE orders (
   id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,   -- shown to stalls as #90214
   ref               VARCHAR(20)   NULL UNIQUE,                 -- KTN-90214
   checkout_id       INT UNSIGNED  NOT NULL,
   user_id           INT UNSIGNED  NOT NULL,
   stall_id          VARCHAR(40)   NOT NULL,
-  status            ENUM('pending','paid','preparing','ready','completed','cancelled') NOT NULL DEFAULT 'pending',
+  status            ENUM('pending','paid','preparing','ready','completed','cancelled','unclaimed') NOT NULL DEFAULT 'pending',   -- unclaimed: ready but never picked up
   subtotal          DECIMAL(10,2) NOT NULL,
   pickup_date       DATE          NOT NULL,
   pickup_time       TIME          NOT NULL,
@@ -178,6 +180,7 @@ CREATE TABLE orders (
   KEY idx_orders_stall (stall_id, status),
   KEY idx_orders_user (user_id, placed_at),
   KEY idx_orders_slot (stall_id, pickup_date, pickup_time),
+  KEY idx_orders_status_date (status, pickup_date),            -- closing uncollected orders (Orders::closeUnclaimed)
   CONSTRAINT fk_order_checkout FOREIGN KEY (checkout_id) REFERENCES checkouts(id),
   CONSTRAINT fk_order_user     FOREIGN KEY (user_id)     REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -252,7 +255,7 @@ CREATE TABLE feedback (
 CREATE TABLE notifications (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id     INT UNSIGNED NULL,
-  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, reservation_confirmed, reservation_reminder, feedback_reply
+  kind        VARCHAR(40)  NOT NULL,          -- order_received, order_ready, order_cancelled, reservation_confirmed, reservation_reminder, feedback_reply
   to_email    VARCHAR(120) NOT NULL,
   subject     VARCHAR(200) NOT NULL,
   body        TEXT         NOT NULL,

@@ -17,6 +17,7 @@
 if (PHP_SAPI !== 'cli') {
     exit("Run from the command line.\n");
 }
+date_default_timezone_set('Asia/Manila');   // same clock as the apps ("tomorrow" = the canteen's tomorrow)
 
 $K = rtrim($argv[1] ?? 'http://localhost:8000', '/') . '/api';
 $E = rtrim($argv[2] ?? 'http://localhost:8001', '/') . '/api/v1';
@@ -155,7 +156,8 @@ if ($stockBefore < 3) {
 
 // ------------------------------------------------------------------ ordering
 section('Ordering → ERP sales orders');
-[$s, $slots] = http('GET', "$K/pickup-slots?stalls=lolas-silog");
+// qty=5: a slot with room for a few more items (each run leaves a couple of completed orders behind)
+[$s, $slots] = http('GET', "$K/pickup-slots?stalls=lolas-silog&qty=5");
 $slot = null;
 foreach ($slots['periods'] ?? [] as $p) {
     foreach ($p['slots'] as $sl) {
@@ -299,6 +301,105 @@ http('POST', "$K/seller/refunds/" . ($cOrder['id'] ?? 0), ['note' => 'smoke test
 // Leave no refunds owed behind.
 http('POST', "$K/seller/refunds/{$rSilog['id']}", ['note' => 'smoke test'], bearer($staff1));
 http('POST', "$K/seller/refunds/$keepRefundId", ['note' => 'smoke test'], bearer($staff1));
+
+// ------------------------------------------------------------------ pay at pickup, not picked up, stall cancels
+section('Pay at pickup (counter orders), not picked up, stall cancels');
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+$pc = $b['checkout'] ?? [];
+$pcOrder = $pc['orders'][0] ?? [];
+check('counter order has no service fee', $s === 201 && ($pc['service_fee'] ?? null) == 0 && ($pc['total'] ?? null) == ($pcOrder['subtotal'] ?? -1), json_encode([$pc['service_fee'] ?? null, $pc['total'] ?? null]));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+check('the stall starts a counter order before it is paid', $s === 200 && ($b['order']['status'] ?? '') === 'preparing'
+    && ($b['order']['pay_at_pickup'] ?? false) === true && ($b['order']['collect'] ?? null) == ($pcOrder['subtotal'] ?? -1), json_encode($b['order'] ?? "HTTP $s"));
+[$s, $so] = http('GET', "$E/sales-orders/" . ($pcOrder['ref'] ?? 'none'), null, ['X-Api-Key' => $ERP_KEY]);
+check('…and the ERP sale is not paid yet', ($so['sales_order']['status'] ?? '') === 'open', $so['sales_order']['status'] ?? "HTTP $s");
+http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'ready'], bearer($staff1));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'unclaimed'], bearer($staff1));
+check('"not picked up" before 30 minutes after pickup is refused (409 too_early)', $s === 409 && ($b['error']['code'] ?? '') === 'too_early', ($b['error']['code'] ?? '') . " HTTP $s");
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($pcOrder['id'] ?? 0) . '/status', ['status' => 'completed'], bearer($staff1));
+check('picked up: the order is paid now', $s === 200 && ($b['order']['paid'] ?? false) === true && ($b['order']['collect'] ?? 1) == 0, json_encode($b['order'] ?? "HTTP $s"));
+[$s, $so] = http('GET', "$E/sales-orders/" . ($pcOrder['ref'] ?? 'none'), null, ['X-Api-Key' => $ERP_KEY]);
+check('the ERP sales order is paid when it is picked up', ($so['sales_order']['status'] ?? '') === 'paid', $so['sales_order']['status'] ?? "HTTP $s");
+[$s, $b] = http('GET', "$K/orders/" . ($pcOrder['ref'] ?? 'none'), null, bearer($student));
+$last = end($b['order']['timeline']);
+check('tracking shows payment as the last step', ($b['order']['payment_status'] ?? '') === 'paid' && ($last['title'] ?? '') === 'Paid and picked up', json_encode($last));
+
+// Two stalls, pay at pickup: one is picked up, the other cancelled → the checkout is paid (what was collected).
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+$two = $b['checkout'] ?? [];
+$twoSilog = $twoCoffee = null;
+foreach ($two['orders'] ?? [] as $o) {
+    if ($o['stall']['id'] === 'kape-kanto') { $twoCoffee = $o; } else { $twoSilog = $o; }
+}
+foreach (['preparing', 'ready', 'completed'] as $st) {
+    http('PATCH', "$K/seller/orders/" . ($twoSilog['id'] ?? 0) . '/status', ['status' => $st], bearer($staff1));
+}
+[$s, $b] = http('GET', "$K/checkouts/" . ($two['ref'] ?? 'none'), null, bearer($student));
+check('two-stall counter checkout: not paid while the other stall is still owed', ($b['checkout']['payment_status'] ?? '') === 'unpaid', $b['checkout']['payment_status'] ?? "HTTP $s");
+http('PATCH', "$K/seller/orders/" . ($twoCoffee['id'] ?? 0) . '/status', ['status' => 'cancelled'], bearer($staff2));
+[$s, $b] = http('GET', "$K/checkouts/" . ($two['ref'] ?? 'none'), null, bearer($student));
+check('…paid once the other is cancelled, for what was collected', ($b['checkout']['payment_status'] ?? '') === 'paid' && ($b['checkout']['total'] ?? null) == ($twoSilog['subtotal'] ?? -1),
+    json_encode([$b['checkout']['payment_status'] ?? null, $b['checkout']['total'] ?? null]));
+
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
+$gc = $b['checkout'] ?? [];
+[$s] = http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+check('an unpaid GCash order can\'t be started (409)', $s === 409, "HTTP $s");
+http('POST', "$K/payments/" . ($gc['ref'] ?? 'none') . '/confirm', ['result' => 'authorized'], bearer($student));
+http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'preparing'], bearer($staff1));
+[$s, $b] = http('PATCH', "$K/seller/orders/" . ($gc['orders'][0]['id'] ?? 0) . '/status', ['status' => 'cancelled'], bearer($staff1));
+check('the stall can cancel while preparing (e.g. ran out of an ingredient)', $s === 200 && ($b['order']['status'] ?? '') === 'cancelled', "HTTP $s");
+[$s, $b] = http('GET', "$K/integrations/status", null, bearer($staff1));
+$mailed = false;
+foreach ($b['notifications'] ?? [] as $n) {
+    $mailed = $mailed || ($n['kind'] === 'order_cancelled' && str_contains($n['subject'], '#' . ($gc['orders'][0]['id'] ?? 'x')));
+}
+check('the student is emailed when the stall cancels', $mailed, json_encode(array_slice($b['notifications'] ?? [], 0, 2)));
+http('POST', "$K/seller/refunds/" . ($gc['orders'][0]['id'] ?? 0), ['note' => 'smoke test'], bearer($staff1));
+
+// ------------------------------------------------------------------ kitchen capacity (items, not orders)
+section('Pickup slots count food items');
+$capItems = [['sku' => 'KK-ICED-COFFEE', 'qty' => 20], ['sku' => 'KK-HOT-BREWED', 'qty' => 5]];   // 25 drinks: more than the 20-item limit
+$tomorrowCap = date('Y-m-d', strtotime('+1 day'));
+$restocked = [];
+foreach ($capItems as $ci) {
+    [$s, $p] = http('GET', "$E/products/{$ci['sku']}", null, ['X-Api-Key' => $ERP_KEY]);
+    if ((int) ($p['product']['stock'] ?? 0) < $ci['qty']) {
+        http('POST', "$E/stock-adjustments", ['sku' => $ci['sku'], 'qty_change' => 30, 'note' => 'smoke test restock'], ['X-Api-Key' => $ERP_KEY]);
+        $restocked[] = $ci['sku'];
+    }
+}
+if ($restocked) sleep(2);
+// An empty slot tomorrow: with qty above the limit, only empty slots come back available.
+[, $b] = http('GET', "$K/pickup-slots?stalls=kape-kanto&qty=21&date=$tomorrowCap");
+$capSlot = null;
+foreach ($b['periods'] ?? [] as $per) {
+    foreach ($per['slots'] as $sl) {
+        if ($sl['available']) $capSlot = $sl['time'];   // the last empty one of the day
+    }
+}
+$slotFree = function (string $time, int $qty) use ($K, $tomorrowCap): ?bool {
+    [, $b] = http('GET', "$K/pickup-slots?stalls=kape-kanto&qty=$qty&date=$tomorrowCap");
+    foreach ($b['periods'] ?? [] as $per) {
+        foreach ($per['slots'] as $sl) {
+            if ($sl['time'] === $time) return $sl['available'];
+        }
+    }
+    return null;
+};
+$capSlot = $capSlot ?? '18:45';
+check('an empty slot takes an order bigger than the limit (25 drinks)', $slotFree($capSlot, 25) === true, "$capSlot " . json_encode($slotFree($capSlot, 25)));
+[$s, $b] = http('POST', "$K/orders", ['items' => $capItems, 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student2));
+$big = $b['checkout']['orders'][0]['ref'] ?? null;
+check('25 drinks ordered for one slot', $s === 201 && $big, json_encode($b['error'] ?? "HTTP $s"));
+check('that slot is now full, even for 1 more item', $slotFree($capSlot, 1) === false, json_encode($slotFree($capSlot, 1)));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student));
+check('ordering into it is refused (409 slot_full)', $s === 409 && ($b['error']['code'] ?? '') === 'slot_full', ($b['error']['code'] ?? '') . " HTTP $s");
+http('POST', "$K/orders/$big/cancel", null, bearer($student2));
+check('after cancelling, the slot is free again', $slotFree($capSlot, 1) === true);
+foreach ($restocked as $rs) {   // put the stock back the way it was
+    http('POST', "$E/stock-adjustments", ['sku' => $rs, 'qty_change' => -30, 'note' => 'smoke test: undo restock'], ['X-Api-Key' => $ERP_KEY]);
+}
 
 // ------------------------------------------------------------------ menu editing
 section('Store console menu editing (content → Kantina, price → ERP)');

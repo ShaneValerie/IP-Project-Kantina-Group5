@@ -117,7 +117,7 @@ This starts Kantina on :8000, the ERP on :8001 and the CRM on :8002 with PHP's b
 
 ## Part B — Automated end-to-end test
 
-`tests/smoke.php` places real orders through all three systems and checks 105 things, including the failure cases. All three apps must be running.
+`tests/smoke.php` places real orders through all three systems and checks 122 things, including the failure cases. All three apps must be running.
 
 **XAMPP (Windows or Mac):**
 ```bash
@@ -130,7 +130,7 @@ php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://lo
 php tests/smoke.php
 ```
 
-**A pass ends with:** `105 passed` (no red line before it).
+**A pass ends with:** `122 passed` (no red line before it).
 
 What it checks, section by section:
 
@@ -145,6 +145,8 @@ What it checks, section by section:
 | Cancelling | Cancelling puts the stock back in the ERP |
 | Stock checks | An ERP stock change reaches Kantina by webhook; ordering more than the stock → 409 sold out |
 | Payments after cancellations | Paying after a partial cancel charges only what's left; cancelling a paid order flags a refund, with the ₱5 fee when it was the last order of the checkout |
+| Pay at pickup, not picked up, stall cancels | Counter orders have no service fee, can be started before paying (the ERP sale stays open), and are paid (also in the ERP) when picked up; a two-stall counter checkout is paid only once nothing is owed; tracking shows payment last; "Not picked up" too early → 409; an unpaid GCash order can't be started; the stall can cancel while preparing and the student is emailed |
+| Pickup slots count food items | An empty slot takes 25 drinks (more than the 20-item limit); after that, even 1 more item is refused (409 slot_full); cancelling frees the slot. It picks an empty slot tomorrow itself and puts back any stock it adds |
 | Refunds | Cancelling one of two paid orders refunds only that order; the stall sees it under refunds due, marks it refunded with a note, and the student sees "Refunded"; another stall can't mark it (404), a student can't see the list (403), marking twice → 409; a paid counter order cancelled by the stall refunds the food price only |
 | Store console menu editing | Description saved in Kantina, price saved in the ERP; another stall can't edit it |
 | ERP webhooks | A signed webhook is accepted, the same one again is ignored, a forged one → 401 |
@@ -186,7 +188,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 10 | Press **Authorize payment** | Receipt page "You're all set!" with your order numbers (`KTN-…`) |
 | 11 | Press **Track order** | Tracking page with the order steps and a timeline |
 | 12 | Leave tracking open. In Browser 2, move the order forward (C2 step 4) | Within about 5 seconds the tracking page updates by itself |
-| 13 | Place another order and choose **pay at the counter** | The order shows as "Pay at counter" |
+| 13 | Place another order and choose **pay at the counter** | No service fee. The order shows as "Pay at pickup", and tracking says to pay at the counter when you pick it up |
 | 14 | Open it from **Orders** and press **Cancel order** | It moves to **History** as cancelled |
 | 15 | Open **Orders**: check **Active** and **History** | Your orders are in the right tab |
 | 16 | Reservations: pick a date, time and party size, then **Pick a table** on the map | The confirmation page shows the table, date and time |
@@ -204,7 +206,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 | # | Do this | Expect |
 |---|---|---|
 | 1 | Open the store console login. Sign in with `stall-01` / `kantina123` | The orders board for Lola's Silog only |
-| 2 | Look at the counter order from C1 step 13 | It shows an **Accept** button. Press it: it moves to **Paid** |
+| 2 | Place a new counter order in Browser 1 and look at it on the board | Today's board still shows **Accept** (take the cash first), which works. Once the board update for #82 is in: **Start** right away, "Collect ₱…" on the card, and **Paid and picked up** as the last button |
 | 3 | Look at the GCash order from C1 step 10 | It's already **Paid** |
 | 4 | Press **Start**, then **Mark ready**, then **Complete** | The order moves through Preparing → Ready → Completed; the student's tracking page follows |
 | 5 | Open **Menu**. **Edit** an item: change the description and the price, **Save item** | The student app shows the new description and price |
@@ -306,6 +308,13 @@ Same as D1, but with the CRM: `'urls' => ['crm' => 'http://localhost:9']` (XAMPP
 
 Book a table more than 30 minutes ahead. About 30 minutes before the table time, open the reservations page (or keep the store console's orders board open). **Expect:** a "Reminder: table … at …" email on the Integrations page → **Emails** (sent if Brevo is set up, otherwise logged). It's sent once, and not for tables booked less than 30 minutes ahead.
 
+### D3d. Food that is never picked up
+
+1. Counter or GCash order → store console: **Start**, **Mark ready**.
+2. Wait until 30 minutes after its pickup time (or, to skip the wait, in phpMyAdmin move the order's `pickup_date`/`pickup_time` back by 31 minutes).
+
+**Expect:** the API allows it (`can_mark_unclaimed: true` on `GET /seller/orders`; the **Not picked up** button comes with the board update for #88, until then use Swagger: `PATCH /seller/orders/{id}/status {"status":"unclaimed"}`). After it, the order leaves the board and shows in the student's **History** as "Not picked up", with no refund. A Ready order from an earlier day closes by itself the next time the board or the student's orders are opened.
+
 ### D4. Two students, one table
 
 1. Browser 1 as `21-0942`, Browser 2 (or a private window) as `22-1188`.
@@ -378,7 +387,7 @@ The full list of endpoints with example responses is in [API.md](API.md).
 
 ## Part F — Real emails (Brevo)
 
-Kantina sends "order received", "order ready", "table reserved" and "feedback replied" emails through Brevo. Without a Brevo key, every email is only **logged** (Integrations page → Emails), so nothing breaks. Demo accounts use `@example.com` addresses, which are always only logged.
+Kantina sends "order received", "order ready", "order cancelled", "table reserved", "table reminder" and "feedback replied" emails through Brevo. Without a Brevo key, every email is only **logged** (Integrations page → Emails), so nothing breaks. Demo accounts use `@example.com` addresses, which are always only logged.
 
 To see a real email:
 
@@ -449,6 +458,7 @@ This drops and recreates the Kantina, ERP and CRM tables with the demo data. The
 | MySQL won't start in XAMPP (port 3306 busy) | Another MySQL is running. Stop it, or change XAMPP's port and follow A7 |
 | Health check says `"db": false` or a database error | Wrong DB settings for that app → `config.local.php` in that app's folder (A7) |
 | `Table '…' doesn't exist` or `Unknown column '…'` (e.g. `refund_amount`, `reminded_at`) | Database is older than the code → re-run the installer, or import the matching file in `database/upgrades/` to keep your data |
+| `Data truncated for column 'status'` (orders board or orders list) | Database is older than the "not picked up" change → re-run the installer, or import `database/upgrades/2026-12-01-unclaimed-orders.sql` |
 | `/api/health` gives **404** on XAMPP | The project isn't in `htdocs`, the folder name in the URL is wrong, or `.htaccess` files are missing (they're hidden files; re-clone) |
 | Integrations page shows the ERP or CRM **offline** | That app isn't reachable: check its health URL. A leftover `urls` line in `kantina/config.local.php` from Part D? Remove it |
 | Signed out of the student app after using the store console | Expected: one Kantina login per browser. Use two browsers (A6) |
@@ -457,6 +467,8 @@ This drops and recreates the Kantina, ERP and CRM tables with the demo data. The
 | Swagger page is blank | It loads Swagger UI from the internet; check your connection |
 
 ## Known issues
+
+- **An unpaid counter order that is never picked up stays "open" in the ERP.** Kantina closes it as "not picked up", but the ERP has no "written off" state, so it keeps counting under open orders on the ERP dashboard (stock and revenue are still right).
 
 - **Check-in is a button in the app.** It opens 15 minutes before the table time and can't prove the student is really at the table (no table code or QR scan).
 - **Unpaid pay-at-counter orders never expire** ([#58](https://github.com/ShaneValerie/IP-Project-Kantina-Group5/issues/58)). Unpaid GCash orders are cancelled after 15 minutes.

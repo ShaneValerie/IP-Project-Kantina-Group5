@@ -3,7 +3,9 @@
  * Store console API for stall staff. Every endpoint is limited to the
  * signed-in staff member's own stall.
  *
- *   Orders board   pending → paid → preparing → ready → completed
+ *   Orders board   GCash:   paid → preparing → ready → completed
+ *                  Counter: pending → preparing → ready → completed (cash taken at pickup)
+ *                  cancel while pending / paid / preparing; ready → unclaimed if never picked up
  *   Menu           price / stock / availability → Kantina ERP
  *                  name / description / section → saved in Kantina
  *   Tables         floor map, block slots for cleaning or events
@@ -14,10 +16,11 @@
 final class Seller
 {
     private const TRANSITIONS = [
-        'pending' => ['paid', 'cancelled'],
+        'pending' => ['paid', 'preparing', 'cancelled'],   // paid / preparing: counter orders only
         'paid' => ['preparing', 'cancelled'],
-        'preparing' => ['ready'],
-        'ready' => ['completed'],
+        'preparing' => ['ready', 'cancelled'],             // e.g. ran out of an ingredient (#89)
+        'ready' => ['completed', 'unclaimed'],             // unclaimed: 30 minutes after pickup (#88)
+        'unclaimed' => ['completed'],                      // the student came after all (same day only)
     ];
 
     public static function routes(Router $r): void
@@ -38,6 +41,12 @@ final class Seller
         $r->post('/seller/refunds/{id}', [self::class, 'markRefunded'], $staff);
     }
 
+    /** Minutes after the pickup time before a stall can close an order as not picked up (#88). */
+    private static function unclaimedAfter(): int
+    {
+        return (int) Config::get('pickup.unclaimed_after_minutes', 30);
+    }
+
     private static function stallInfo(string $stallId): array
     {
         $s = Db::one('SELECT id, name, counter_label FROM stalls WHERE id = ?', [$stallId]);
@@ -49,6 +58,7 @@ final class Seller
     {
         $stall = Auth::stallOf($req);
         Orders::expireUnpaid();
+        Orders::closeUnclaimed();
         Reservations::housekeeping();   // release no-shows and send table reminders (the board polls often)
         Outbox::tick(1);   // deliver one waiting ERP message, if any
         $rows = Db::all(
@@ -71,6 +81,8 @@ final class Seller
     {
         $changed = strtotime($o['status_changed_at']);
         $pickup = strtotime($o['pickup_date'] . ' ' . $o['pickup_time']);
+        $unpaidCounter = $o['payment_method'] === 'counter' && $o['paid_at'] === null && !in_array($o['status'], ['cancelled', 'unclaimed'], true);
+        $unclaimedFrom = $pickup + self::unclaimedAfter() * 60;
         return [
             'id' => (int) $o['id'],
             'ref' => $o['ref'],
@@ -85,8 +97,16 @@ final class Seller
             ], $items),
             'total' => money($o['subtotal']),
             'payment_method' => $o['payment_method'],
-            'paid' => in_array($o['status'], ['paid', 'preparing', 'ready', 'completed'], true),
-            'can_accept' => $o['status'] === 'pending' && $o['payment_method'] === 'counter',
+            'paid' => $o['paid_at'] !== null,
+            // Counter orders are paid when picked up (#82): collect this much at the counter.
+            'pay_at_pickup' => $unpaidCounter,
+            'collect' => $unpaidCounter ? money($o['subtotal']) : 0,
+            'can_accept' => $o['status'] === 'pending' && $o['payment_method'] === 'counter',   // old flow: take the cash first
+            'can_start' => $o['status'] === 'paid' || ($o['status'] === 'pending' && $o['payment_method'] === 'counter'),
+            'can_cancel' => in_array($o['status'], ['pending', 'paid', 'preparing'], true),
+            'can_mark_unclaimed' => $o['status'] === 'ready' && time() >= $unclaimedFrom,
+            'unclaimed_from' => $o['status'] === 'ready' ? iso(date('Y-m-d H:i:s', $unclaimedFrom)) : null,
+            'is_today' => $o['pickup_date'] === date('Y-m-d'),
             'pickup_date' => $o['pickup_date'],
             'pickup_day' => Support::dayLabel($o['pickup_date']),
             'pickup_time' => hm($o['pickup_time']),
@@ -105,43 +125,67 @@ final class Seller
         if (!$order) {
             throw new HttpError(404, 'order_not_found', 'Order not found for this stall.');
         }
-        $d = Validator::check($req->body(), ['status' => 'required|in:paid,preparing,ready,completed,cancelled']);
+        $d = Validator::check($req->body(), ['status' => 'required|in:paid,preparing,ready,completed,cancelled,unclaimed']);
         $to = $d['status'];
         $from = $order['status'];
         if (!in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
             throw new HttpError(409, 'invalid_transition', "Order #{$order['id']} is $from — it can't be marked $to.");
         }
-        if ($from === 'pending' && $to === 'paid' && $order['payment_method'] !== 'counter') {
+        if ($from === 'pending' && in_array($to, ['paid', 'preparing'], true) && $order['payment_method'] !== 'counter') {
             throw new HttpError(409, 'awaiting_online_payment', "Order #{$order['id']} is waiting for the student's GCash payment.");
         }
+        if ($from === 'unclaimed' && $order['pickup_date'] !== date('Y-m-d')) {
+            throw new HttpError(409, 'too_late', "Order #{$order['id']} was for " . Support::dayLabel($order['pickup_date']) . ': it can only be completed on its pickup day.');
+        }
+        if ($to === 'unclaimed') {
+            $from_ = strtotime($order['pickup_date'] . ' ' . $order['pickup_time']) + self::unclaimedAfter() * 60;
+            if (time() < $from_) {
+                $when = date('Y-m-d', $from_) === date('Y-m-d') ? date('g:i A', $from_) : Support::dayLabel(date('Y-m-d', $from_)) . ' ' . date('g:i A', $from_);
+                throw new HttpError(409, 'too_early', "Order #{$order['id']} can be closed as not picked up from $when ("
+                    . self::unclaimedAfter() . ' minutes after its pickup time).');
+            }
+        }
 
+        $paidNow = false;
         if ($to === 'cancelled') {
-            if (!Orders::cancelOrder($order, 'Cancelled by ' . $order['stall_name'], ['pending', 'paid'])) {
+            if (!Orders::cancelOrder($order, 'Cancelled by ' . $order['stall_name'], ['pending', 'paid', 'preparing'])) {
                 throw new HttpError(409, 'invalid_transition', "Order #{$order['id']} changed in the meantime — refresh the board.");
             }
+            if (class_exists('Notifier')) {
+                Notifier::ordersCancelled([(int) $order['id']]);
+            }
         } else {
-            $column = ['paid' => 'paid_at', 'preparing' => 'preparing_at', 'ready' => 'ready_at', 'completed' => 'completed_at'][$to];
-            Db::tx(function () use ($order, $from, $to, $column) {
+            $column = ['paid' => 'paid_at', 'preparing' => 'preparing_at', 'ready' => 'ready_at', 'completed' => 'completed_at', 'unclaimed' => null][$to];
+            Db::tx(function () use ($order, $from, $to, $column, &$paidNow) {
                 // Lock checkout, then order (same order as payments/cancellations), and re-check the status.
                 Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$order['checkout_id']]);
                 $current = Db::value('SELECT status FROM orders WHERE id = ? FOR UPDATE', [$order['id']]);
                 if ($current !== $from) {
                     throw new HttpError(409, 'invalid_transition', "Order #{$order['id']} changed in the meantime — refresh the board.");
                 }
-                Db::exec("UPDATE orders SET status = ?, $column = NOW(), status_changed_at = NOW() WHERE id = ?", [$to, $order['id']]);
-                if ($to === 'paid') {
-                    // Cash received at the counter: record it in the ERP ledger.
+                $unpaid = Db::value('SELECT paid_at IS NULL FROM orders WHERE id = ?', [$order['id']]);   // before this change
+                if ($column === null) {
+                    Db::exec('UPDATE orders SET status = ?, status_changed_at = NOW() WHERE id = ?', [$to, $order['id']]);
+                } else {
+                    Db::exec("UPDATE orders SET status = ?, $column = NOW(), status_changed_at = NOW() WHERE id = ?", [$to, $order['id']]);
+                }
+                // Cash taken at the counter: when the stall presses Accept (old flow), or when the
+                // student picks up an order they haven't paid yet (pay at pickup, #82).
+                if ($order['payment_method'] === 'counter' && (int) $unpaid && in_array($to, ['paid', 'completed'], true)) {
+                    Db::exec('UPDATE orders SET paid_at = COALESCE(paid_at, NOW()) WHERE id = ?', [$order['id']]);
                     Outbox::enqueue('erp.sales_order.pay', $order['ref']);
-                    if (!Db::value("SELECT 1 FROM orders WHERE checkout_id = ? AND status = 'pending' LIMIT 1", [$order['checkout_id']])) {
-                        Db::exec("UPDATE checkouts SET payment_status = 'paid', paid_at = NOW() WHERE id = ? AND payment_status = 'unpaid'", [$order['checkout_id']]);
-                    }
+                    $paidNow = true;
+                }
+                if (in_array($to, ['paid', 'completed', 'unclaimed'], true)) {
+                    // The checkout is paid once nothing in it is still owed (see Orders::settleCounterCheckout).
+                    Orders::settleCounterCheckout((int) $order['checkout_id']);
                 }
                 if ($to === 'completed') {
                     // Picked up: add the order to the student's history in Kantina CRM (same transaction, so it can't be lost).
                     Crm::enqueueOrderCompleted($order);
                 }
             });
-            if ($to === 'paid') {
+            if ($paidNow) {
                 Outbox::process([$order['ref']]);
             }
             if ($to === 'completed') {

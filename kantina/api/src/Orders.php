@@ -5,8 +5,10 @@
  * One checkout (one payment) contains one order per stall, because each
  * stall cooks and hands out its own food. Order status workflow:
  *
- *   pending ──pay──▶ paid ──▶ preparing ──▶ ready ──▶ completed
- *      └──────────────┴──▶ cancelled
+ *   GCash:    pending ──pay──▶ paid ──▶ preparing ──▶ ready ──▶ completed
+ *   Counter:  pending ─────────────────▶ preparing ──▶ ready ──▶ completed (paid when picked up)
+ *             (a stall may still take the cash first: pending ──▶ paid ──▶ preparing …)
+ *   Any of pending / paid / preparing ──▶ cancelled      ready ──▶ unclaimed (never picked up)
  *
  * Every order is mirrored in Kantina ERP as a sales order via the Outbox.
  */
@@ -20,7 +22,13 @@ final class Orders
         'ready' => 'Your food is ready!',
         'completed' => 'Enjoy your meal!',
         'cancelled' => 'Order cancelled',
+        'unclaimed' => 'Not picked up',
     ];
+    /** Counter orders are paid when picked up, so their steps are placed → preparing → ready → paid and picked up. */
+    private const COUNTER_STEPS = ['pending' => 1, 'paid' => 1, 'preparing' => 2, 'ready' => 3, 'completed' => 4];
+
+    /** While true (placing an order), ERP rejections don't email: the student sees the error right away. */
+    private static bool $placing = false;
     private const UNPAID_EXPIRY_MINUTES = 15;
 
     public static function routes(Router $r): void
@@ -37,7 +45,14 @@ final class Orders
     // ===================================================================== slots
     public static function pickupSlots(Request $req): array
     {
-        $stalls = self::stallRows(array_filter(explode(',', (string) ($req->query['stalls'] ?? ''))));
+        $ids = array_values(array_filter(array_map('trim', explode(',', (string) ($req->query['stalls'] ?? '')))));
+        $stalls = self::stallRows($ids);
+        // Optional "qty=3,1": how many items the tray has for each stall in "stalls" (same order). Default 1 each.
+        $qtyList = array_map('intval', explode(',', (string) ($req->query['qty'] ?? '')));
+        $qty = [];
+        foreach ($ids as $i => $id) {
+            $qty[$id] = max(1, min(600, $qtyList[$i] ?? 1));
+        }
         $days = [];
         for ($i = 0; $i < 3; $i++) {
             $d = date('Y-m-d', strtotime("+$i day"));
@@ -50,7 +65,7 @@ final class Orders
         if ($date === null) {
             // Today if anything is left, otherwise tomorrow.
             $date = $days[0]['date'];
-            if (!self::anyAvailable(self::slotsFor($date, $stalls))) {
+            if (!self::anyAvailable(self::slotsFor($date, $stalls, $qty))) {
                 $date = $days[1]['date'];
             }
         }
@@ -58,7 +73,7 @@ final class Orders
             'date' => $date,
             'date_label' => Support::dayLabel($date),
             'days' => $days,
-            'periods' => self::slotsFor($date, $stalls),
+            'periods' => self::slotsFor($date, $stalls, $qty),
         ];
     }
 
@@ -72,18 +87,26 @@ final class Orders
         return false;
     }
 
-    /** @param array $stalls stall rows (from the stalls table) the order includes */
-    private static function slotsFor(string $date, array $stalls): array
+    /**
+     * Kitchen capacity is counted in food items, not orders: a stall cooks up to
+     * pickup.capacity_items_per_stall items per 15-minute slot. A bigger order still fits
+     * in an empty slot (it just gets that slot to itself).
+     *
+     * @param array $stalls stall rows (from the stalls table) the order includes
+     * @param array $qty    items in this order per stall id (default 1)
+     */
+    private static function slotsFor(string $date, array $stalls, array $qty = []): array
     {
         $step = (int) Config::get('pickup.slot_minutes', 15);
-        $capacity = (int) Config::get('pickup.capacity_per_stall', 8);
+        $capacity = (int) Config::get('pickup.capacity_items_per_stall', 20);
         $earliest = time() + (int) Config::get('pickup.lead_minutes', 10) * 60;
         $counts = [];
         if ($stalls) {
             $ids = array_keys($stalls);
             $rows = Db::all(
-                "SELECT stall_id, pickup_time, COUNT(*) AS n FROM orders WHERE pickup_date = ? AND status <> 'cancelled'
-                 AND stall_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ') GROUP BY stall_id, pickup_time',
+                "SELECT o.stall_id, o.pickup_time, SUM(oi.qty) AS n FROM orders o JOIN order_items oi ON oi.order_id = o.id
+                 WHERE o.pickup_date = ? AND o.status <> 'cancelled'
+                 AND o.stall_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ') GROUP BY o.stall_id, o.pickup_time',
                 array_merge([$date], $ids)
             );
             foreach ($rows as $row) {
@@ -97,8 +120,9 @@ final class Orders
                 $time = date('H:i', $t);
                 $available = $t >= $earliest;
                 foreach ($stalls as $s) {
+                    $used = $counts[$s['id']][$time] ?? 0;
                     if ((int) $s['temporarily_closed'] || "$time:00" < $s['opens_at'] || "$time:00" >= $s['closes_at']
-                        || ($counts[$s['id']][$time] ?? 0) >= $capacity) {
+                        || ($used > 0 && $used + ($qty[$s['id']] ?? 1) > $capacity)) {
                         $available = false;
                     }
                 }
@@ -109,9 +133,9 @@ final class Orders
         return $periods;
     }
 
-    private static function assertSlot(string $date, string $time, array $stalls): void
+    private static function assertSlot(string $date, string $time, array $stalls, array $qty = []): void
     {
-        foreach (self::slotsFor($date, $stalls) as $period) {
+        foreach (self::slotsFor($date, $stalls, $qty) as $period) {
             foreach ($period['slots'] as $slot) {
                 if ($slot['time'] === $time) {
                     if ($slot['available']) {
@@ -125,7 +149,7 @@ final class Orders
                             throw new HttpError(409, 'slot_unavailable', "{$s['name']} is closed at " . Support::clockAmPm($time) . '. Please choose another pickup time.');
                         }
                     }
-                    throw new HttpError(409, 'slot_full', 'That pickup time is fully booked — please choose another one.');
+                    throw new HttpError(409, 'slot_full', 'The kitchen is too busy for this order at that time — please choose another pickup time.');
                 }
             }
         }
@@ -211,7 +235,8 @@ final class Orders
                 'line_total' => round(($unit + $addonsTotal) * $it['qty'], 2),
             ];
         }
-        self::assertSlot($date, $d['pickup_time'], $stallRows);
+        $qtyByStall = array_map(fn($lines) => array_sum(array_column($lines, 'qty')), $byStall);
+        self::assertSlot($date, $d['pickup_time'], $stallRows, $qtyByStall);
 
         // ---- optional table reservation for dine-in: same day, and the food is picked up around the table time
         $reservation = null;
@@ -242,9 +267,10 @@ final class Orders
         foreach ($byStall as $lines) {
             $subtotal += array_sum(array_column($lines, 'line_total'));
         }
-        $fee = money(Config::get('service_fee', 5));
+        // The service fee is charged online only: counter orders are paid to each stall when picked up (#82).
+        $fee = $d['payment_method'] === 'counter' ? 0.0 : money(Config::get('service_fee', 5));
         $refs = [];
-        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, &$refs) {
+        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, $stallRows, $qtyByStall, &$refs) {
             if ($reservation) {
                 // Lock the table booking (same order as cancelling it: reservation, then checkouts),
                 // so it can't be cancelled between the check above and saving this order.
@@ -253,6 +279,12 @@ final class Orders
                     throw new HttpError(409, 'reservation_mismatch', 'Your table reservation is no longer active. Remove the table to order for takeout.');
                 }
             }
+            // Lock the stalls of this order and check the pickup slot again, so two orders sent at the
+            // same moment can't both squeeze into the last room of a slot (orders for a stall go one by one).
+            $ids = array_keys($stallRows);
+            sort($ids);
+            Db::all('SELECT id FROM stalls WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id FOR UPDATE', $ids);
+            self::assertSlot($date, $d['pickup_time'], $stallRows, $qtyByStall);
             $checkoutId = Db::insert('checkouts', [
                 'user_id' => $user['id'],
                 'payment_method' => $d['payment_method'],
@@ -300,7 +332,13 @@ final class Orders
         });
 
         // ---- tell the ERP now (reserves the stock). If it is offline, the outbox retries later.
-        foreach (Outbox::process($refs) as $result) {
+        self::$placing = true;
+        try {
+            $results = Outbox::process($refs);
+        } finally {
+            self::$placing = false;
+        }
+        foreach ($results as $result) {
             if ($result['status'] === 'rejected') {
                 self::cancelCheckout($checkoutId, 'Not enough stock: ' . $result['message']);
                 if (!empty($result['sku'])) {
@@ -379,7 +417,10 @@ final class Orders
 
         switch ($outcome) {
             case 'expired':
-                self::cancelCheckout($id, 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+                $ids = self::cancelCheckout($id, 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+                if ($ids && class_exists('Notifier')) {
+                    Notifier::ordersCancelled($ids);
+                }
                 throw new HttpError(409, 'payment_expired', 'The payment window closed after ' . self::UNPAID_EXPIRY_MINUTES . ' minutes, so this order was cancelled and nothing was charged. Please order again.');
             case 'cancelled':
             case 'nothing_to_pay':
@@ -399,9 +440,11 @@ final class Orders
     {
         $order = self::own($req, $req->params['ref']);
         if (!in_array($order['status'], ['pending', 'paid'], true)) {
-            throw new HttpError(409, 'cannot_cancel', $order['status'] === 'cancelled'
-                ? 'This order is already cancelled.'
-                : 'The stall has already started your order, so it can no longer be cancelled.');
+            throw new HttpError(409, 'cannot_cancel', [
+                'cancelled' => 'This order is already cancelled.',
+                'completed' => 'This order was already picked up.',
+                'unclaimed' => 'This order was closed because it was not picked up.',
+            ][$order['status']] ?? 'The stall has already started your order, so it can no longer be cancelled.');
         }
         if (!self::cancelOrder($order, 'Cancelled by you', ['pending', 'paid'])) {
             throw new HttpError(409, 'cannot_cancel', 'The stall has already started your order, so it can no longer be cancelled.');
@@ -437,11 +480,16 @@ final class Orders
         return $done;
     }
 
-    public static function cancelCheckout(int $checkoutId, string $reason, ?array $onlyFrom = null): void
+    /** @return int[] ids of the orders this call cancelled */
+    public static function cancelCheckout(int $checkoutId, string $reason, ?array $onlyFrom = null): array
     {
+        $cancelled = [];
         foreach (Db::all('SELECT * FROM orders WHERE checkout_id = ?', [$checkoutId]) as $order) {
-            self::cancelOrder($order, $reason, $onlyFrom);
+            if (self::cancelOrder($order, $reason, $onlyFrom)) {
+                $cancelled[] = (int) $order['id'];
+            }
         }
+        return $cancelled;
     }
 
     /**
@@ -460,22 +508,55 @@ final class Orders
             Db::exec("UPDATE checkouts SET payment_status = 'cancelled' WHERE id = ?", [$checkoutId]);
         } else {
             Db::exec('UPDATE checkouts SET subtotal = ?, total = ? + service_fee WHERE id = ?', [$live['subtotal'], $live['subtotal'], $checkoutId]);
+            self::settleCounterCheckout($checkoutId);   // e.g. the other stall already took the cash
+        }
+    }
+
+    /**
+     * A counter checkout is paid once nothing in it is still owed: at least one order was paid
+     * (when picked up, or with the old Accept) and every other order is paid, cancelled or
+     * never picked up (unclaimed, nothing collected). Its total becomes what was collected.
+     * Call with the checkout already locked (FOR UPDATE), after any order of it changes.
+     */
+    public static function settleCounterCheckout(int $checkoutId): void
+    {
+        $c = Db::one('SELECT payment_method, payment_status FROM checkouts WHERE id = ? FOR UPDATE', [$checkoutId]);
+        if (!$c || $c['payment_method'] !== 'counter' || $c['payment_status'] !== 'unpaid') {
+            return;
+        }
+        $r = Db::one(
+            "SELECT SUM(paid_at IS NOT NULL) AS paid,
+                    SUM(paid_at IS NULL AND status NOT IN ('cancelled', 'unclaimed')) AS owed,
+                    COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND status <> 'cancelled' THEN subtotal END), 0) AS collected
+             FROM orders WHERE checkout_id = ? LOCK IN SHARE MODE",
+            [$checkoutId]
+        );
+        if ((int) $r['paid'] > 0 && (int) $r['owed'] === 0) {
+            Db::exec(
+                "UPDATE checkouts SET payment_status = 'paid', paid_at = NOW(), subtotal = ?, total = ? + service_fee WHERE id = ?",
+                [$r['collected'], $r['collected'], $checkoutId]
+            );
         }
     }
 
     /** Called by the Outbox when the ERP refuses a sales order (e.g. sold out while it was offline). */
     public static function erpRejected(string $ref, string $message): void
     {
-        Db::tx(function () use ($ref, $message) {
+        $done = Db::tx(function () use ($ref, $message) {
             $checkoutId = Db::value('SELECT checkout_id FROM orders WHERE ref = ?', [$ref]);
             Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$checkoutId]);
             $order = Db::one('SELECT * FROM orders WHERE ref = ? FOR UPDATE', [$ref]);
-            if (!$order || in_array($order['status'], ['completed', 'cancelled'], true)) {
-                return;
+            if (!$order || in_array($order['status'], ['completed', 'cancelled', 'unclaimed'], true)) {
+                return null;
             }
             self::markCancelled($order, 'Not enough stock: ' . str_replace('Kantina ERP: ', '', $message));
             self::refreshCheckout((int) $order['checkout_id']);
+            return (int) $order['id'];
         });
+        // Found out later (the ERP was offline when the order was placed): tell the student by email.
+        if ($done && !self::$placing && class_exists('Notifier')) {
+            Notifier::ordersCancelled([$done]);
+        }
     }
 
     /**
@@ -508,7 +589,7 @@ final class Orders
      * With $checkoutId, only that checkout is checked (used when a student opens it).
      * Returns true if anything was cancelled.
      */
-    public static function expireUnpaid(?int $checkoutId = null): bool
+    public static function expireUnpaid(?int $checkoutId = null, int $limit = 5): bool
     {
         $sql = "SELECT id FROM checkouts WHERE payment_method = 'gcash' AND payment_status = 'unpaid' AND created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)";
         $params = [self::UNPAID_EXPIRY_MINUTES];
@@ -516,18 +597,47 @@ final class Orders
             $sql .= ' AND id = ?';
             $params[] = $checkoutId;
         }
-        $stale = Db::all("$sql ORDER BY created_at LIMIT 20", $params);
+        $stale = Db::all("$sql ORDER BY created_at LIMIT " . max(1, $limit), $params);
         foreach ($stale as $c) {
             // Only orders that are still unpaid — never one that was paid a moment ago.
-            self::cancelCheckout((int) $c['id'], 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+            $ids = self::cancelCheckout((int) $c['id'], 'Payment was not completed within ' . self::UNPAID_EXPIRY_MINUTES . ' minutes', ['pending']);
+            if ($ids && class_exists('Notifier')) {
+                Notifier::ordersCancelled($ids);
+            }
         }
         return (bool) $stale;
+    }
+
+    /**
+     * Food that was ready but never picked up is closed as "unclaimed" at the end of its pickup
+     * day (#88): it leaves the stall's board and the student's active orders. No refund (the food
+     * was made), no stock back, no loyalty points. Stalls can also do this themselves 30 minutes
+     * after the pickup time (Seller::updateStatus).
+     */
+    public static function closeUnclaimed(): void
+    {
+        // A plain read on the (status, pickup_date) index first: usually nothing to do, and no locks.
+        $due = Db::all("SELECT id, checkout_id FROM orders WHERE status = 'ready' AND pickup_date < CURDATE() ORDER BY id LIMIT 50");
+        foreach ($due as $row) {
+            // Then each one like any other status change: checkout lock first, then the order.
+            Db::tx(function () use ($row) {
+                Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$row['checkout_id']]);
+                $changed = Db::exec(
+                    "UPDATE orders SET status = 'unclaimed', status_changed_at = NOW() WHERE id = ? AND status = 'ready' AND pickup_date < CURDATE()",
+                    [$row['id']]
+                );
+                if ($changed) {
+                    self::settleCounterCheckout((int) $row['checkout_id']);
+                }
+            });
+        }
     }
 
     // ===================================================================== reading
     public static function index(Request $req): array
     {
         self::expireUnpaid();
+        self::closeUnclaimed();
         $status = $req->query['status'] ?? 'all';
         $where = 'o.user_id = ?';
         $order = 'o.placed_at DESC';
@@ -535,7 +645,7 @@ final class Orders
             $where .= " AND o.status IN ('pending', 'paid', 'preparing', 'ready')";
             $order = 'o.pickup_date, o.pickup_time, o.id';
         } elseif ($status === 'history') {
-            $where .= " AND o.status IN ('completed', 'cancelled')";
+            $where .= " AND o.status IN ('completed', 'cancelled', 'unclaimed')";
         }
         $rows = Db::all(self::orderSql() . " WHERE $where ORDER BY $order LIMIT 50", [$req->user['id']]);
         return ['orders' => self::formatSummaries($rows)];
@@ -546,6 +656,10 @@ final class Orders
     {
         $order = self::own($req, $req->params['ref']);
         if ($order['status'] === 'pending' && self::expireUnpaid((int) $order['checkout_id'])) {
+            $order = self::own($req, $order['ref']);
+        }
+        if ($order['status'] === 'ready' && $order['pickup_date'] < date('Y-m-d')) {
+            self::closeUnclaimed();
             $order = self::own($req, $order['ref']);
         }
         return ['order' => self::formatDetail($order)];
@@ -618,11 +732,12 @@ final class Orders
     public static function statusLabel(array $o): string
     {
         switch ($o['status']) {
-            case 'pending': return $o['payment_method'] === 'counter' ? 'Pay at counter' : 'Awaiting payment';
+            case 'pending': return $o['payment_method'] === 'counter' ? 'Pay at pickup' : 'Awaiting payment';
             case 'paid': return 'Paid';
             case 'preparing': return 'Preparing';
             case 'ready': return 'Ready';
             case 'completed': return 'Done';
+            case 'unclaimed': return 'Not picked up';
             default: return 'Cancelled';
         }
     }
@@ -643,7 +758,10 @@ final class Orders
             'stall' => ['id' => $o['stall_id'], 'name' => $o['stall_name']],
             'status' => $o['status'],
             'status_label' => self::statusLabel($o),
-            'progress' => ['step' => self::STEPS[$o['status']] ?? 0, 'total' => 5],
+            'progress' => $o['payment_method'] === 'counter' && !self::paidEarly($o)
+                ? ['step' => self::COUNTER_STEPS[$o['status']] ?? (self::COUNTER_STEPS[self::lastReached($o)] ?? 0), 'total' => 4]
+                : ['step' => self::STEPS[$o['status']] ?? (self::STEPS[self::lastReached($o)] ?? 0), 'total' => 5],
+            'pay_at_pickup' => $o['payment_method'] === 'counter' && $o['paid_at'] === null && !in_array($o['status'], ['cancelled', 'unclaimed'], true),
             'pickup_date' => $o['pickup_date'],
             'pickup_day' => Support::dayLabel($o['pickup_date']),
             'pickup_time' => hm($o['pickup_time']),
@@ -680,6 +798,22 @@ final class Orders
         ];
     }
 
+    /** A counter order whose cash was taken before pickup (the old Accept): it has a separate "paid" step. */
+    private static function paidEarly(array $o): bool
+    {
+        return $o['payment_method'] === 'counter' && $o['paid_at'] !== null
+            && ($o['completed_at'] === null || strtotime($o['paid_at']) < strtotime($o['completed_at']) - 1);
+    }
+
+    /** For a cancelled/unclaimed order: the last step it reached before that. */
+    private static function lastReached(array $o): string
+    {
+        foreach (['completed' => 'completed_at', 'ready' => 'ready_at', 'preparing' => 'preparing_at', 'paid' => 'paid_at'] as $step => $col) {
+            if (!empty($o[$col])) return $step;
+        }
+        return 'pending';
+    }
+
     public static function formatItems(array $items): array
     {
         return array_map(fn($i) => [
@@ -699,14 +833,32 @@ final class Orders
         $out = self::formatSummary($o, $items);
         $time = fn(?string $dt) => $dt ? date('g:i A', strtotime($dt)) : null;
         $payLabel = $o['payment_method'] === 'gcash' ? 'GCash' : 'Cash at counter';
-        $steps = [
-            ['key' => 'placed', 'title' => 'Order placed', 'at' => $time($o['placed_at']), 'extra' => null],
-            ['key' => 'paid', 'title' => 'Payment confirmed', 'at' => $time($o['paid_at']), 'extra' => $payLabel],
-            ['key' => 'preparing', 'title' => 'Preparing', 'at' => $time($o['preparing_at']), 'extra' => $o['stall_name']],
-            ['key' => 'ready', 'title' => 'Ready for pickup', 'at' => $time($o['ready_at']), 'extra' => $o['counter_label']],
-            ['key' => 'completed', 'title' => 'Completed', 'at' => $time($o['completed_at']), 'extra' => null],
-        ];
+        if ($o['payment_method'] === 'counter') {
+            // Pay when you pick it up (#82): payment is the last step. A stall that took the cash
+            // early (the old Accept) still shows it as its own step.
+            $paidEarly = self::paidEarly($o);
+            $steps = array_values(array_filter([
+                ['key' => 'placed', 'title' => 'Order placed', 'at' => $time($o['placed_at']), 'extra' => null],
+                $paidEarly ? ['key' => 'paid', 'title' => 'Paid at the counter', 'at' => $time($o['paid_at']), 'extra' => $payLabel] : null,
+                ['key' => 'preparing', 'title' => 'Preparing', 'at' => $time($o['preparing_at']), 'extra' => $o['stall_name']],
+                ['key' => 'ready', 'title' => 'Ready for pickup', 'at' => $time($o['ready_at']), 'extra' => $o['counter_label']],
+                ['key' => 'completed', 'title' => $paidEarly ? 'Picked up' : 'Paid and picked up', 'at' => $time($o['completed_at']),
+                 'extra' => $paidEarly ? null : $payLabel . ' · ' . Support::peso($o['subtotal'])],
+            ]));
+        } else {
+            $steps = [
+                ['key' => 'placed', 'title' => 'Order placed', 'at' => $time($o['placed_at']), 'extra' => null],
+                ['key' => 'paid', 'title' => 'Payment confirmed', 'at' => $time($o['paid_at']), 'extra' => $payLabel],
+                ['key' => 'preparing', 'title' => 'Preparing', 'at' => $time($o['preparing_at']), 'extra' => $o['stall_name']],
+                ['key' => 'ready', 'title' => 'Ready for pickup', 'at' => $time($o['ready_at']), 'extra' => $o['counter_label']],
+                ['key' => 'completed', 'title' => 'Completed', 'at' => $time($o['completed_at']), 'extra' => null],
+            ];
+        }
         $refund = self::refundInfo($o);
+        if ($o['status'] === 'unclaimed') {
+            $steps = array_values(array_filter($steps, fn($s) => $s['at'] !== null));
+            $steps[] = ['key' => 'unclaimed', 'title' => 'Not picked up', 'at' => $time($o['status_changed_at']), 'extra' => $o['stall_name']];
+        }
         if ($o['status'] === 'cancelled') {
             $steps = array_values(array_filter($steps, fn($s) => $s['at'] !== null));
             $steps[] = ['key' => 'cancelled', 'title' => 'Cancelled', 'at' => $time($o['cancelled_at']), 'extra' => $o['cancel_reason']];
@@ -749,7 +901,7 @@ final class Orders
         switch ($o['status']) {
             case 'pending':
                 return $o['payment_method'] === 'counter'
-                    ? "Pay at {$o['counter_label']} to confirm · pickup $pickup"
+                    ? "The kitchen will start soon · pay " . Support::peso($o['subtotal']) . " at {$o['counter_label']} when you pick it up · pickup $pickup"
                     : 'Waiting for your GCash payment';
             case 'paid':
                 return "The kitchen will start soon · pickup $pickup";
@@ -758,9 +910,14 @@ final class Orders
                 $left = max(1, (int) $o['prep_minutes'] - $elapsed);
                 return "Ready in about $left minute" . ($left === 1 ? '' : 's');
             case 'ready':
-                return "Pick it up at {$o['counter_label']}";
+                return $o['payment_method'] === 'counter' && $o['paid_at'] === null
+                    ? 'Pay ' . Support::peso($o['subtotal']) . " and pick it up at {$o['counter_label']}"
+                    : "Pick it up at {$o['counter_label']}";
             case 'completed':
                 return 'Picked up at ' . date('g:i A', strtotime($o['completed_at']));
+            case 'unclaimed':
+                return 'This order was not picked up, so it was closed. '
+                    . ($o['paid_at'] !== null ? 'Food that was already made is not refunded.' : 'Nothing was charged.');
             default:
                 $refund = self::refundInfo($o);
                 return ($o['cancel_reason'] ?: 'This order was cancelled.') . ($refund ? ' · ' . $refund['text'] : '');
