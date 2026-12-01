@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kantina · Scanned order</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-seller-app page-seller-orders page-seller-scan">
+
+<div class="app-shell">
+
+  <header class="app-topbar">
+    <h1 id="page-title">Scanned order</h1>
+    <a class="scan-board-link" href="orders.html">Open the orders board</a>
+  </header>
+
+  <div class="app-body">
+
+    <aside class="sidebar">
+      <nav>
+        <ul id="nav-list">
+          <li><a class="nav-item" href="orders.html">Orders</a></li>
+          <li><a class="nav-item" href="menu.html">Menu</a></li>
+          <li><a class="nav-item" href="analytics.html">Analytics</a></li>
+          <li><a class="nav-item" href="tables.html">Tables</a></li>
+          <li><a class="nav-item" href="refunds.html">Refunds</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-item" href="settings.html">Settings</a>
+        <a class="nav-item" href="login.html" id="sign-out">Sign out</a>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <p class="scan-ref" id="scan-ref"></p>
+      <div class="scan-list" id="scan-list" aria-live="polite"><p class="list-footnote">Loading…</p></div>
+    </main>
+
+  </div>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../js/api.js"></script>
+<script>
+// #112 Scan to claim: the pickup QR on the student's receipt or tracking page opens this page
+// (seller/scan.html?ref=KTN-90214 or ?ref=CHK-10016). It shows that order for the signed-in
+// stall, with the one button the counter needs next (usually "Paid ₱80 and picked up").
+(function () {
+
+  // Not signed in as staff: go to the store login, then come back here (login.html uses ?next=).
+  if (!Auth.token() || !Auth.isStaff()) {
+    location.replace("login.html?next=" + encodeURIComponent(location.pathname + location.search));
+    return;
+  }
+  const user = Auth.user();
+
+  const ref = new URLSearchParams(location.search).get("ref") || "";
+  const list = document.getElementById("scan-list");
+  let busy = false;
+
+  document.getElementById("sign-out").addEventListener("click", (e) => { e.preventDefault(); Auth.logout(); });
+
+  // ---------- toast ----------
+  const toast = document.getElementById("toast");
+  let toastTimer = null;
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+  }
+
+  // ---------- small helpers (same idea as the orders board) ----------
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function message(title, text) {
+    const box = el("div", "scan-message");
+    box.appendChild(el("p", "scan-message__title", title));
+    if (text) box.appendChild(el("p", null, text));
+    return box;
+  }
+
+  const STATUS = { pending: "Not started", paid: "Paid, not started", preparing: "Being cooked", ready: "Ready for pickup", completed: "Picked up" };
+
+  // The one button the counter needs next, using what the API allows (can_start etc.).
+  function nextAction(o) {
+    // Another day's order isn't started from a scan (the board asks first, #91).
+    if ((o.status === "pending" || o.status === "paid") && o.can_start && o.is_today) return { label: "Start cooking", status: "preparing", style: "outline" };
+    if (o.status === "preparing") return { label: "Mark ready", status: "ready", style: "outline" };
+    if (o.status === "ready") {
+      return o.pay_at_pickup
+        ? { label: `Paid ${Fmt.peso(o.collect)} and picked up`, status: "completed", style: "solid" }
+        : { label: "Picked up", status: "completed", style: "solid" };
+    }
+    return null;
+  }
+
+  function buildCard(o) {
+    const card = el("article", "card scan-card");
+    const head = el("div", "card__head");
+    head.appendChild(el("p", "card__id", `#${o.id}`));
+    if (o.customer) head.appendChild(el("p", "card__customer", o.customer));
+    card.appendChild(head);
+
+    card.appendChild(el("p", `scan-status scan-status--${o.status}`, STATUS[o.status] || o.status));
+
+    const pickup = el("p", "card__pickup", `${o.pickup_day} · ${Fmt.ampm(o.pickup_time)}${o.table ? " · Table " + o.table : ""}`);
+    if (!o.is_today) pickup.classList.add("is-other-day");
+    card.appendChild(pickup);
+
+    const items = el("ul", "card__items");
+    o.items.forEach(item => {
+      const li = el("li", "card__item");
+      li.appendChild(el("span", "card__qty", `${item.qty}×`));
+      const name = el("span", "card__name", item.name);
+      if (item.addons && item.addons.length) name.appendChild(el("span", "card__addons", `+ ${item.addons.join(", ")}`));
+      li.appendChild(name);
+      items.appendChild(li);
+      if (item.note) {
+        const note = el("p", "card__note");
+        note.setAttribute("role", "note");
+        note.appendChild(el("strong", null, "Note: "));
+        note.appendChild(document.createTextNode(o.items.length > 1 ? `${item.name}: ${item.note}` : item.note));
+        items.appendChild(note);
+      }
+    });
+    card.appendChild(items);
+
+    if (o.pay_at_pickup && o.collect > 0) card.appendChild(el("p", "card__collect", `Collect ${Fmt.peso(o.collect)}`));
+    else if (o.status !== "completed") card.appendChild(el("p", "card__meta", o.paid ? "Already paid" : "Waiting for the student's GCash payment"));
+
+    if ((o.status === "pending" || o.status === "paid") && !o.is_today) {
+      card.appendChild(el("p", "card__meta", `It's for ${o.pickup_day}. Start it from the orders board when it's time.`));
+    }
+
+    const action = nextAction(o);
+    if (action) {
+      const btn = el("button", `card__btn card__btn--${action.style}`, action.label);
+      btn.type = "button";
+      btn.dataset.id = o.id;
+      btn.dataset.status = action.status;
+      card.appendChild(btn);
+    }
+    return card;
+  }
+
+  // ---------- load ----------
+  async function load() {
+    if (!/^(KTN|CHK)-\d+$/.test(ref)) {
+      list.replaceChildren(message("This isn't a Kantina order code.", "Scan the QR on the student's receipt or tracking page."));
+      return;
+    }
+    try {
+      const data = await Api.get("/seller/orders");
+      const stall = data.stall ? data.stall.name : (user.stall && user.stall.name) || "your stall";
+      document.title = `${stall} · Scanned order`;
+      // A receipt QR is a whole checkout (it can hold orders from 2 stalls): show only this stall's part.
+      const found = data.orders.filter(o => o.ref === ref || o.checkout_ref === ref);
+      document.getElementById("scan-ref").textContent = ref.startsWith("CHK-")
+        ? `Receipt ${ref} · ${stall}'s part`
+        : `Order ${ref}`;
+      if (!found.length) {
+        list.replaceChildren(message(
+          `${ref} isn't on ${stall}'s board.`,
+          "It may be for another stall, or it was already picked up earlier, cancelled or closed as not picked up."
+        ));
+        return;
+      }
+      list.replaceChildren(...found.map(buildCard));
+    } catch (err) {
+      list.replaceChildren(message("Couldn't load the order.", err.message));
+    }
+  }
+
+  // ---------- the button ----------
+  list.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-status]");
+    if (!btn || busy) return;
+    busy = true;
+    btn.disabled = true;
+    try {
+      await Api.patch(`/seller/orders/${btn.dataset.id}/status`, { status: btn.dataset.status });
+      showToast(btn.dataset.status === "completed" ? `Order #${btn.dataset.id} picked up.` : `Order #${btn.dataset.id} updated.`);
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      busy = false;
+      load();
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

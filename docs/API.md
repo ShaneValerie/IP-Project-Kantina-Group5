@@ -438,9 +438,11 @@ Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "u
 ### `GET /qr?data=KTN-90214`
 For any signed-in user. Returns a real QR code for a reference: order (`KTN-…`), checkout (`CHK-…`), reservation (`RSV-…`) or student ID.
 ```json
-{ "data": "KTN-90214", "image": "data:image/svg+xml;base64,PD94bWwg…", "cached": false }
+{ "data": "KTN-90214", "content": "https://kantina-g5.dcism.org/seller/scan.html?ref=KTN-90214",
+  "image": "data:image/svg+xml;base64,PD94bWwg…", "cached": false }
 ```
 - The first time, Kantina asks the **goQR.me QR code API** (`https://api.qrserver.com/v1/create-qr-code/?data=…&format=svg`) and keeps the picture in `kv_store`. After that it answers from its own copy (`"cached": true`).
+- `content` is what's **inside** the QR. Order and checkout refs (`KTN-…`, `CHK-…`) become a **link to the store console's scan page** (`seller/scan.html?ref=…`, #112): the stall scans the student's QR and can hand the order over. Reservation refs and student IDs stay plain text.
 - `data`: letters, digits and `-` only, max 40 → otherwise `422`.
 - The QR API not answering (and no copy yet) → `502 qr_unavailable`; the pages then show the reference as text.
 - Used on the receipt, tracking, reservation-confirmed and Profile → Show ID pages (`js/qr.js`).
@@ -478,7 +480,7 @@ The CRM's reply and status arrive with the `ticket.updated` webhook. A new reply
 { "stall": { "id": "lolas-silog", "name": "Lola's Silog", "counter": "Counter 2" },
   "active_count": 6, "completed_today": 14,
   "orders": [
-    { "id": 90214, "ref": "KTN-90214", "status": "preparing", "customer": "Ana R.",
+    { "id": 90214, "ref": "KTN-90214", "checkout_ref": "CHK-10016", "status": "preparing", "customer": "Ana R.",
       "items_text": "1× Tapsilog", "items": [ { "name": "Tapsilog", "qty": 1, "addons": ["Extra rice"], "note": "no onions" } ],
       "total": 100, "payment_method": "gcash", "paid": true,
       "pay_at_pickup": false, "collect": 0,                 // counter order not paid yet: true, and the amount to collect

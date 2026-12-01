@@ -1681,3 +1681,27 @@ button, input, textarea{ font-family:inherit; }
   border:none; border-radius:8px; padding:6px 10px; cursor:pointer;
   background:var(--yellow); color:var(--ink); font:inherit; font-weight:700;
 }
+
+/* =========================================================
+   #112 Scanned order (seller/scan.html): opened by scanning the student's pickup QR.
+   Reuses the order card styles (.page-seller-orders .card…), bigger for a phone at the counter.
+   ========================================================= */
+.page-seller-scan .scan-board-link{ font-size:0.92rem; font-weight:600; color:var(--green); }
+.page-seller-scan .scan-ref{ margin:0 0 12px; font-size:0.9rem; font-weight:600; color:var(--seller-muted); }
+.page-seller-scan .scan-list{ display:flex; flex-direction:column; gap:14px; max-width:480px; }
+.page-seller-scan .scan-card{ padding:20px; }
+.page-seller-scan .scan-card .card__id{ font-size:1.5rem; }
+.page-seller-scan .scan-card .card__item{ font-size:1.08rem; }
+.page-seller-scan .scan-card .card__btn{ padding:14px; font-size:1.05rem; }
+.page-seller-scan .scan-status{
+  display:inline-block; margin:2px 0 10px; padding:4px 10px; border-radius:999px;
+  font-size:0.85rem; font-weight:700; background:var(--surface-2); color:var(--seller-muted);
+}
+.page-seller-scan .scan-status--ready{ background:var(--green); color:var(--white); }
+.page-seller-scan .scan-status--completed{ background:var(--green-tint); color:var(--green); }
+.page-seller-scan .scan-message{
+  max-width:480px; padding:20px; border-radius:var(--seller-radius-card);
+  background:var(--seller-card); box-shadow:var(--shadow-sm);
+}
+.page-seller-scan .scan-message p{ margin:0; color:var(--seller-muted); line-height:1.45; }
+.page-seller-scan .scan-message .scan-message__title{ margin-bottom:6px; font-size:1.05rem; font-weight:700; color:var(--seller-ink); }
