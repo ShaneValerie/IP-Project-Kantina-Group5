@@ -75,11 +75,14 @@
   ];
 
   // Button on each card → status sent to PATCH /seller/orders/{id}/status
-  const NEXT_STATUS = { accept: "paid", start: "preparing", markReady: "ready", complete: "completed" };
+  const NEXT_STATUS = { accept: "paid", start: "preparing", markReady: "ready", complete: "completed", cancelOrder: "cancelled" };
 
   let orders = [];
   let busy = false;          // an action is in flight: don't redraw over it
-  let confirmingId = null;   // #91: order whose "Start now?" question is open (kept across the 5 s refresh)
+  // A question open on one card, kept across the 5 s refresh:
+  //   { id, kind: "start" }  → "Start cooking now?" for another day's order (#91)
+  //   { id, kind: "cancel" } → "Cancel this order?" (#89)
+  let confirming = null;
   let confirmTimer = null;
   let loadFailed = false;    // only toast the first failure in a row
   let refreshTimer = null;
@@ -248,23 +251,42 @@
 
     card.appendChild(el("p", "card__meta", statusText(order)));
 
-    // #91: starting an order for another day asks first, right on the card.
-    if (confirmingId === order.id) {
-      const ask = el("div", "card__confirm");
-      ask.setAttribute("role", "alert");
-      ask.appendChild(el("p", null, `This order is for ${pickupText(order)}. Start cooking now?`));
-      const row = el("div", "card__confirm-row");
-      row.appendChild(actionButton({ label: "Not yet", action: "cancelConfirm", style: "outline" }, order));
-      row.appendChild(actionButton({ label: "Start now", action: "start", style: "solid" }, order));
-      ask.appendChild(row);
-      card.appendChild(ask);
+    // A question on this card (#91 start another day's order, #89 cancel).
+    if (confirming && confirming.id === order.id) {
+      card.appendChild(confirmBox(order, confirming.kind));
       return card;
     }
 
     const action = getAction(order);
     if (action) card.appendChild(actionButton(action, order));
 
+    // #89: a stall can cancel an order it hasn't started (e.g. out of an ingredient).
+    if (order.status === "pending" || order.status === "paid") {
+      card.appendChild(actionButton({ label: "Cancel order", action: "askCancel", style: "link" }, order));
+    }
+
     return card;
+  }
+
+  function confirmBox(order, kind) {
+    const ask = el("div", kind === "cancel" ? "card__confirm card__confirm--danger" : "card__confirm");
+    ask.setAttribute("role", "alert");
+    const row = el("div", "card__confirm-row");
+    if (kind === "cancel") {
+      // Paid → the student gets their money back, and the stall sees it on the Refunds page.
+      const money = order.paid
+        ? "The student already paid, so the refund will be listed on the Refunds page (with the exact amount)."
+        : "The student hasn't paid, so nothing needs to be refunded.";
+      ask.appendChild(el("p", null, `Cancel order #${order.id}? ${money} This can't be undone.`));
+      row.appendChild(actionButton({ label: "Keep order", action: "closeQuestion", style: "outline" }, order));
+      row.appendChild(actionButton({ label: "Cancel order", action: "cancelOrder", style: "danger" }, order));
+    } else {
+      ask.appendChild(el("p", null, `This order is for ${pickupText(order)}. Start cooking now?`));
+      row.appendChild(actionButton({ label: "Not yet", action: "closeQuestion", style: "outline" }, order));
+      row.appendChild(actionButton({ label: "Start now", action: "start", style: "solid" }, order));
+    }
+    ask.appendChild(row);
+    return ask;
   }
 
   function actionButton(action, order) {
@@ -289,27 +311,32 @@
     return null;
   }
 
-  // Open or close the "Start now?" question. It closes by itself after 10 s.
-  function setConfirming(id) {
-    confirmingId = id;
+  // Open or close a question on a card. It closes by itself after 10 s.
+  function setConfirming(value) {
+    confirming = value;
     clearTimeout(confirmTimer);
-    if (id !== null) confirmTimer = setTimeout(() => setConfirming(null), 10000);
+    if (value) confirmTimer = setTimeout(() => setConfirming(null), 10000);
     render();
   }
 
   async function handleAction(btn) {
     const id = Number(btn.dataset.id);
-    if (btn.dataset.action === "confirmStart") return setConfirming(id);
-    if (btn.dataset.action === "cancelConfirm") return setConfirming(null);
+    if (btn.dataset.action === "confirmStart") return setConfirming({ id, kind: "start" });
+    if (btn.dataset.action === "askCancel") return setConfirming({ id, kind: "cancel" });
+    if (btn.dataset.action === "closeQuestion") return setConfirming(null);
 
     const status = NEXT_STATUS[btn.dataset.action];
     if (!status || busy) return;
-    if (confirmingId === id) { confirmingId = null; clearTimeout(confirmTimer); }
+    if (confirming && confirming.id === id) { confirming = null; clearTimeout(confirmTimer); }
+    const wasPaid = (orders.find(o => o.id === id) || {}).paid;
 
     busy = true;
     btn.disabled = true;
     try {
       await Api.patch(`/seller/orders/${btn.dataset.id}/status`, { status });
+      if (status === "cancelled") {
+        showToast(wasPaid ? `Order #${id} cancelled. The refund is on the Refunds page.` : `Order #${id} cancelled.`);
+      }
     } catch (err) {
       showToast(err.message);
     } finally {
