@@ -30,6 +30,8 @@ final class Config
             strtoupper($appName) . '_DB' => 'db.name',
             'KANTINA_URL' => 'urls.kantina', 'ERP_URL' => 'urls.erp', 'CRM_URL' => 'urls.crm',
             'BREVO_API_KEY' => 'email.brevo_api_key',
+            'GOOGLE_CLIENT_ID' => 'google.client_id',
+            'GOOGLE_TOKENINFO_URL' => 'google.tokeninfo_url',
         ];
         foreach ($env as $var => $path) {
             $value = getenv($var);

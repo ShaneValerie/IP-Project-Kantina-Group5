@@ -26,4 +26,8 @@ return [
         'from_email' => 'your-verified-sender@example.com',
         'from_name' => 'Kantina',
     ],
+    'google' => [
+        'client_id' => '',                  // "Sign in with Google": the OAuth Client ID (….apps.googleusercontent.com)
+        'allowed_domain' => '',             // 'usc.edu.ph' = only school accounts
+    ],
 ];

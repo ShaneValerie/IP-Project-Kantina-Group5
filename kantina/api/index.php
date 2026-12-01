@@ -14,6 +14,7 @@ Config::load(dirname(__DIR__), 'kantina');
 $modules = [
     'Support',
     'Auth',
+    'GoogleAuth',
     'Clients',
     'Catalog',
     'Integrations',

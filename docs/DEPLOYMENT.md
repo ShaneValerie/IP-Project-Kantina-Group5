@@ -200,12 +200,24 @@ Optional, but it shows a real third-party API working. Without it, emails are on
    ```bash
    cp kantina/config.local.php ~/kantina-g5.dcism.org/
    ```
-6. Test: sign-up in the app isn't open yet, so create a student with your real email from the server:
+6. Test: create a student with your real email (on the sign-in page click **Create account**, or from the server):
    ```bash
    curl -s -X POST https://kantina-g5.dcism.org/api/auth/register -H "Content-Type: application/json" \
      -d '{"student_id":"24-12345","name":"Your Name","email":"you@gmail.com","password":"atleast8chars"}'
    ```
    Sign in with that student ID, place an order, and check your inbox and the Integrations page → Emails (status *sent*).
+
+## Step 9b — Turn on Sign in with Google
+
+Optional, the second third-party API. Without a Client ID, the Google button is hidden.
+
+1. Follow [TESTING.md Part F2](TESTING.md#part-f2--sign-in-with-google) to create the OAuth Client ID, and add the live address `https://kantina-g5.dcism.org` under **Authorized JavaScript origins**.
+2. In `kantina/config.local.php` on the server, add:
+   ```php
+   'google' => ['client_id' => '….apps.googleusercontent.com', 'allowed_domain' => ''],
+   ```
+   then copy it to the live folder like in Step 9.
+3. Open the live sign-in page: **Continue with Google** appears under the form.
 
 ## Step 10 — Background job (optional)
 
