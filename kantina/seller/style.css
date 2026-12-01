@@ -542,7 +542,6 @@ button, input, textarea{ font-family:inherit; }
   box-shadow:inset 4px 0 0 var(--green), var(--shadow-md);
 }
 
-.page-seller-orders .card.is-queued{ opacity:0.6; }
 
 .page-seller-orders .card__id{
   font-weight:700;
@@ -1622,3 +1621,14 @@ button, input, textarea{ font-family:inherit; }
   .page-seller-refunds .refund-card{ padding:16px; }
   .page-seller-refunds .btn-solid{ width:100%; }
 }
+
+/* #91: "For later" line in Pending/Paid, and the "Start now?" question on a card */
+.page-seller-orders .column__divider{
+  display:flex; align-items:center; gap:8px; margin:4px 2px 0;
+  font-size:0.72rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#7A5300;
+}
+.page-seller-orders .column__divider::after{ content:""; flex:1; height:1px; background:var(--tan); }
+.page-seller-orders .card__confirm{ padding:10px; border-radius:10px; background:var(--tan-soft); }
+.page-seller-orders .card__confirm p{ margin:0 0 10px; font-size:0.92rem; font-weight:600; color:#5C4300; line-height:1.35; }
+.page-seller-orders .card__confirm-row{ display:flex; gap:8px; }
+.page-seller-orders .card__confirm-row .card__btn{ flex:1; }
