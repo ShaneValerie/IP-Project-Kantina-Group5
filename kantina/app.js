@@ -365,7 +365,10 @@ function renderTrackedOrder(o) {
   setText('tracking-status', o.headline);
   setText('tracking-eta', o.eta_text);   // for a cancelled order: the reason, and the refund if one is owed
   setText('tracking-counter', o.counter);
-  if (window.Qr) Qr.show(document.getElementById('tracking-qr'), o.ref, 'Pickup QR code for order ' + o.ref);
+  // No pickup QR for a cancelled order (nothing to pick up), like the receipt.
+  const trackingQr = document.getElementById('tracking-qr');
+  if (trackingQr) trackingQr.hidden = o.status === 'cancelled';
+  if (window.Qr && o.status !== 'cancelled') Qr.show(trackingQr, o.ref, 'Pickup QR code for order ' + o.ref);
   const steps = document.getElementById('tracking-steps');
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);

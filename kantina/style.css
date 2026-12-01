@@ -1305,3 +1305,4 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 .qr-mini:has(.qr-img), .qr-mini.qr-loading{ width:72px; height:72px; padding:4px; border-style:solid; }
 .qr-mini .qr-fallback{ font-size:9px; }
 .qr-box[hidden]{ display:none; }
+.qr-mini[hidden]{ display:none; }
