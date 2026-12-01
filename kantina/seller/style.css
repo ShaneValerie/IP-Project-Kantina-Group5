@@ -1330,7 +1330,24 @@ button, input, textarea{ font-family:inherit; }
   font-size:1rem;
   position:sticky;
   left:0;
+  z-index:1;
   background:var(--seller-card);
+  /* Cover the grid's left padding (20px) and the 10px gap after the label too,
+     so slots scrolling sideways don't show around the table name. */
+  align-self:stretch;
+  display:flex;
+  align-items:center;
+  box-shadow:-20px 0 0 var(--seller-card), 10px 0 0 var(--seller-card);
+}
+
+/* The empty top-left corner of the header stays put too, above the scrolling times. */
+.page-seller-tables .schedule-header span:first-child{
+  position:sticky;
+  left:0;
+  z-index:3;
+  align-self:stretch;
+  background:var(--seller-card);
+  box-shadow:-20px 0 0 var(--seller-card), 10px 0 0 var(--seller-card);
 }
 
 .page-seller-tables .slot-cell{
@@ -1428,9 +1445,17 @@ button, input, textarea{ font-family:inherit; }
   .page-seller-tables .floor-table{ min-height:50px; padding:8px 4px; }
   .page-seller-tables .floor-table__id{ font-size:0.88rem; }
   .page-seller-tables .floor-table__status{ font-size:0.68rem; }
-  .page-seller-tables .time-picker{ display:flex; width:100%; flex-wrap:nowrap; }
-  .page-seller-tables .time-picker button{ flex:1; padding:7px 0; font-size:0.8rem; }
+  /* Times fill the width when they fit (8 lunch slots); with more they scroll sideways
+     inside the picker instead of pushing the whole page wider. */
+  .page-seller-tables .time-picker{
+    display:flex; width:100%; flex-wrap:nowrap;
+    overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  }
+  .page-seller-tables .time-picker::-webkit-scrollbar{ display:none; }
+  .page-seller-tables .time-picker button{ flex:1 0 auto; padding:7px 0; font-size:0.8rem; }
   .page-seller-tables .schedule{ padding:0 14px 14px; max-height:420px; }
+  .page-seller-tables .table-label,
+  .page-seller-tables .schedule-header span:first-child{ box-shadow:-14px 0 0 var(--seller-card), 10px 0 0 var(--seller-card); }
   .page-seller-tables .slot-cell{ padding:10px 6px; font-size:0.85rem; }
   .page-seller-tables .no-shows-card{ padding:16px; }
 }
