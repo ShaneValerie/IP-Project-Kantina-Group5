@@ -72,7 +72,7 @@ On the **live site** the `admin` password is changed after installing (`php tool
 | Where | Login |
 |---|---|
 | Student app | `21-0942` (Ana Reyes) — also `22-1188`, `23-0571` |
-| Store console | `stall-01` Lola's Silog · `stall-02` Kape Kanto · `stall-03` Noodle Bar · `stall-04` Grill Station |
+| Store console | `stall-01` Burp · `stall-02` Burgeran · `stall-03` Pabugnaone · `stall-04` Sinugbox |
 | Admin pages | `admin` |
 
 Reset everything back to the demo data any time with `php database/install.php` again.

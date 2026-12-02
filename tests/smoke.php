@@ -154,7 +154,7 @@ check('student signs in', $s === 200 && $student, "HTTP $s");
 $student2 = $b['token'] ?? null;
 [$s, $b] = http('POST', "$K/auth/staff/login", ['account' => 'stall-01', 'password' => 'kantina123']);
 $staff1 = $b['token'] ?? null;
-check("staff signs in (Lola's Silog)", $s === 200 && $staff1, "HTTP $s");
+check("staff signs in (Burp)", $s === 200 && $staff1, "HTTP $s");
 [$s, $b] = http('POST', "$K/auth/staff/login", ['account' => 'stall-02', 'password' => 'kantina123']);
 $staff2 = $b['token'] ?? null;
 [$s] = http('POST', "$K/auth/login", ['login' => '21-0942', 'password' => 'wrong-password']);
@@ -199,9 +199,9 @@ if (!$student || !$staff1 || !$staff2 || !$student2 || !$adminIn) {
 section('Catalog (stalls, menus, prices and stock)');
 [$s, $b] = http('GET', "$K/stalls");
 check('stalls listed', $s === 200 && count($b['stalls'] ?? []) >= 4, "HTTP $s");
-[$s, $menu] = http('GET', "$K/stalls/lolas-silog/menu");
-check("Lola's Silog menu has sections", $s === 200 && !empty($menu['sections']), "HTTP $s");
-$sku = 'LS-TAPSILOG';
+[$s, $menu] = http('GET', "$K/stalls/burp/menu");
+check("Burp menu has sections", $s === 200 && !empty($menu['sections']), "HTTP $s");
+$sku = 'BP-TAPSILOG';
 $stockBefore = stockOf($sku);
 check('students see the stock of a tracked item', $stockBefore !== null, json_encode($stockBefore));
 $stockBefore = (int) $stockBefore;
@@ -213,7 +213,7 @@ if ($stockBefore < 3) {
 // ------------------------------------------------------------------ ordering
 section('Ordering → sales ledger and stock (ERP module)');
 // qty=5: a slot with room for a few more items (each run leaves a couple of completed orders behind)
-[$s, $slots] = http('GET', "$K/pickup-slots?stalls=lolas-silog&qty=5");
+[$s, $slots] = http('GET', "$K/pickup-slots?stalls=burp&qty=5");
 $slot = null;
 foreach ($slots['periods'] ?? [] as $p) {
     foreach ($p['slots'] as $sl) {
@@ -266,7 +266,7 @@ check('the sale is cancelled in the ledger', saleStatus($ref2) === 'cancelled', 
 check('stock restored', stockOf($sku) === $stockBefore - 1, stockOf($sku) . ' vs ' . ($stockBefore - 1));
 
 section('Stock checks (store console stock count → students → ordering)');
-$lowSku = 'LS-LONGSILOG';
+$lowSku = 'BP-LONGSILOG';
 $originalStock = (int) stockOf($lowSku);
 check('staff sets the stock to 1', setStock($lowSku, 1, $staff1) === 200);
 check('students see the new stock right away', stockOf($lowSku) === 1, json_encode(stockOf($lowSku)));
@@ -277,18 +277,18 @@ if ($s === 201) {
 }
 [$s] = http('PATCH', "$K/seller/menu/$lowSku", ['stock' => 5], bearer($staff2));
 check("another stall can't change the stock (404)", $s === 404, "HTTP $s");
-[$s, $html] = admin('products.php?stall=lolas-silog&history=' . $lowSku);
+[$s, $html] = admin('products.php?stall=burp&history=' . $lowSku);
 check('the count is in the stock history (admin)', str_contains($html, 'Stock count set to 1'), "HTTP $s");
 setStock($lowSku, $originalStock, $staff1);
 
 section('Payments after cancellations');
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
 $multi = $b['checkout'] ?? null;
 check('two-stall GCash checkout placed', $s === 201 && count($multi['orders'] ?? []) === 2, "HTTP $s");
 $coffee = null;
 $keep = null;
 foreach ($multi['orders'] ?? [] as $o) {
-    if ($o['stall']['id'] === 'kape-kanto') { $coffee = $o; } else { $keep = $o; }
+    if ($o['stall']['id'] === 'burgeran') { $coffee = $o; } else { $keep = $o; }
 }
 [$s] = http('POST', "$K/orders/{$coffee['ref']}/cancel", null, bearer($student));
 check('one order cancelled before paying', $s === 200, "HTTP $s");
@@ -311,12 +311,12 @@ check('paying a fully cancelled checkout is refused (409)', $s === 409, "HTTP $s
 
 // ------------------------------------------------------------------ refunds
 section('Refunds (store console)');
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
 $rc = $b['checkout'] ?? [];
 http('POST', "$K/payments/" . ($rc['ref'] ?? 'none') . '/confirm', ['result' => 'authorized'], bearer($student));
 $rCoffee = $rSilog = null;
 foreach ($rc['orders'] ?? [] as $o) {
-    if ($o['stall']['id'] === 'kape-kanto') { $rCoffee = $o; } else { $rSilog = $o; }
+    if ($o['stall']['id'] === 'burgeran') { $rCoffee = $o; } else { $rSilog = $o; }
 }
 check('paid two-stall checkout for the refund test', $s === 201 && $rCoffee && $rSilog, "HTTP $s");
 [$s, $b] = http('POST', "$K/orders/{$rCoffee['ref']}/cancel", null, bearer($student));
@@ -375,11 +375,11 @@ $last = end($b['order']['timeline']);
 check('tracking shows payment as the last step', ($b['order']['payment_status'] ?? '') === 'paid' && ($last['title'] ?? '') === 'Paid and picked up', json_encode($last));
 
 // Two stalls, pay at pickup: one is picked up, the other cancelled → the checkout is paid (what was collected).
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1], ['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
 $two = $b['checkout'] ?? [];
 $twoSilog = $twoCoffee = null;
 foreach ($two['orders'] ?? [] as $o) {
-    if ($o['stall']['id'] === 'kape-kanto') { $twoCoffee = $o; } else { $twoSilog = $o; }
+    if ($o['stall']['id'] === 'burgeran') { $twoCoffee = $o; } else { $twoSilog = $o; }
 }
 foreach (['preparing', 'ready', 'completed'] as $st) {
     http('PATCH', "$K/seller/orders/" . ($twoSilog['id'] ?? 0) . '/status', ['status' => $st], bearer($staff1));
@@ -406,7 +406,7 @@ http('POST', "$K/seller/refunds/" . ($gc['orders'][0]['id'] ?? 0), ['note' => 's
 
 // ------------------------------------------------------------------ kitchen capacity (items, not orders)
 section('Pickup slots count food items');
-$capItems = [['sku' => 'KK-ICED-COFFEE', 'qty' => 20], ['sku' => 'KK-HOT-BREWED', 'qty' => 5]];   // 25 drinks: more than the 20-item limit
+$capItems = [['sku' => 'BG-BURGER', 'qty' => 20], ['sku' => 'BG-CHEESEBURGER', 'qty' => 5]];   // 25 drinks: more than the 20-item limit
 $tomorrowCap = date('Y-m-d', strtotime('+1 day'));
 $restocked = [];   // sku => stock before the test
 foreach ($capItems as $ci) {
@@ -417,7 +417,7 @@ foreach ($capItems as $ci) {
     }
 }
 // An empty slot tomorrow: with qty above the limit, only empty slots come back available.
-[, $b] = http('GET', "$K/pickup-slots?stalls=kape-kanto&qty=21&date=$tomorrowCap");
+[, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=21&date=$tomorrowCap");
 $capSlot = null;
 foreach ($b['periods'] ?? [] as $per) {
     foreach ($per['slots'] as $sl) {
@@ -425,7 +425,7 @@ foreach ($b['periods'] ?? [] as $per) {
     }
 }
 $slotFree = function (string $time, int $qty) use ($K, $tomorrowCap): ?bool {
-    [, $b] = http('GET', "$K/pickup-slots?stalls=kape-kanto&qty=$qty&date=$tomorrowCap");
+    [, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=$qty&date=$tomorrowCap");
     foreach ($b['periods'] ?? [] as $per) {
         foreach ($per['slots'] as $sl) {
             if ($sl['time'] === $time) return $sl['available'];
@@ -439,7 +439,7 @@ check('an empty slot takes an order bigger than the limit (25 drinks)', $slotFre
 $big = $b['checkout']['orders'][0]['ref'] ?? null;
 check('25 drinks ordered for one slot', $s === 201 && $big, json_encode($b['error'] ?? "HTTP $s"));
 check('that slot is now full, even for 1 more item', $slotFree($capSlot, 1) === false, json_encode($slotFree($capSlot, 1)));
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => 'KK-ICED-COFFEE', 'qty' => 1]], 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student));
 check('ordering into it is refused (409 slot_full)', $s === 409 && ($b['error']['code'] ?? '') === 'slot_full', ($b['error']['code'] ?? '') . " HTTP $s");
 http('POST', "$K/orders/$big/cancel", null, bearer($student2));
 check('after cancelling, the slot is free again', $slotFree($capSlot, 1) === true);
@@ -465,7 +465,7 @@ http('PATCH', "$K/seller/menu/$sku", ['description' => $original['description'],
 section('Stall settings');
 [$s, $b] = http('GET', "$K/seller/stall", null, bearer($staff1));
 $stallBefore = $b['stall'] ?? [];
-check('staff reads their own stall settings', $s === 200 && ($stallBefore['id'] ?? '') === 'lolas-silog', "HTTP $s");
+check('staff reads their own stall settings', $s === 200 && ($stallBefore['id'] ?? '') === 'burp', "HTTP $s");
 [$s] = http('GET', "$K/seller/stall", null, bearer($student));
 check('student on the stall settings → 403', $s === 403, "HTTP $s");
 [$s, $b] = http('PATCH', "$K/seller/stall", ['opens_at' => '18:00', 'closes_at' => '07:00'], bearer($staff1));
@@ -477,23 +477,23 @@ check('a note over 80 characters is refused (422)', $s === 422 && isset($b['erro
 
 [$s, $b] = http('PATCH', "$K/seller/stall", ['temporarily_closed' => true, 'closed_note' => 'Back tomorrow (smoke test)'], bearer($staff1));
 check('staff closes the stall for today', $s === 200 && ($b['stall']['temporarily_closed'] ?? false) === true, "HTTP $s");
-[$s, $b] = http('GET', "$K/stalls/lolas-silog");
+[$s, $b] = http('GET', "$K/stalls/burp");
 check('students see the stall as closed, with the note', ($b['stall']['accepts_orders'] ?? true) === false && ($b['stall']['status_text'] ?? '') === 'Back tomorrow (smoke test)', $b['stall']['status_text'] ?? "HTTP $s");
 [$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'counter'], bearer($student));
 check('ordering from a closed stall is refused (409)', $s === 409, ($b['error']['code'] ?? '') . " HTTP $s");
 
 [$s, $b] = http('PATCH', "$K/seller/stall", ['opens_at' => '07:00', 'closes_at' => '09:00'], bearer($staff1));
 check('staff changes the opening hours', $s === 200 && ($b['stall']['closes_at'] ?? '') === '09:00', "HTTP $s");
-[$s, $b] = http('GET', "$K/stalls/lolas-silog");
+[$s, $b] = http('GET', "$K/stalls/burp");
 check('students see the new hours', ($b['stall']['opens_at'] ?? '') === '07:00' && ($b['stall']['closes_at'] ?? '') === '09:00', ($b['stall']['closes_at'] ?? '') . " HTTP $s");
 
-$kapeBefore = http('GET', "$K/seller/stall", null, bearer($staff2))[1]['stall'] ?? [];
+$burgeranBefore = http('GET', "$K/seller/stall", null, bearer($staff2))[1]['stall'] ?? [];
 [$s, $b] = http('PATCH', "$K/seller/stall", ['description' => 'Smoke test ' . date('H:i:s')], bearer($staff2));
-check('another stall\'s PATCH changes Kape Kanto, not Lola\'s Silog', $s === 200 && ($b['stall']['id'] ?? '') === 'kape-kanto'
-    && (http('GET', "$K/stalls/lolas-silog")[1]['stall']['description'] ?? '') === ($stallBefore['description'] ?? null), "HTTP $s");
-http('PATCH', "$K/seller/stall", ['description' => $kapeBefore['description'] ?? ''], bearer($staff2));
+check('another stall\'s PATCH changes Burgeran, not Burp', $s === 200 && ($b['stall']['id'] ?? '') === 'burgeran'
+    && (http('GET', "$K/stalls/burp")[1]['stall']['description'] ?? '') === ($stallBefore['description'] ?? null), "HTTP $s");
+http('PATCH', "$K/seller/stall", ['description' => $burgeranBefore['description'] ?? ''], bearer($staff2));
 
-// Put Lola's Silog back the way it was.
+// Put Burp back the way it was.
 [$s, $b] = http('PATCH', "$K/seller/stall", [
     'temporarily_closed' => $stallBefore['temporarily_closed'] ?? false,
     'closed_note' => $stallBefore['closed_note'] ?? '',
@@ -506,22 +506,22 @@ check('stall reopened with its original settings', $s === 200 && ($b['stall']['t
     && ($b['stall']['opens_at'] ?? '') === ($stallBefore['opens_at'] ?? '') && ($b['stall']['closes_at'] ?? '') === ($stallBefore['closes_at'] ?? ''), "HTTP $s");
 
 section('Admin pages: products, stock and reports (ERP module)');
-$adminSku = 'GS-LIEMPO';
+$adminSku = 'SB-LECHON';
 $liempo = (int) stockOf($adminSku);
-[$s, $html] = admin('products.php?stall=grill-station');
+[$s, $html] = admin('products.php?stall=sinugbox');
 check('Products & stock lists the item', $s === 200 && str_contains($html, 'id="' . $adminSku . '"'), "HTTP $s");
-[$s, $html] = adminPost('products.php?stall=grill-station', ['action' => 'restock', 'sku' => $adminSku, 'qty_change' => 6]);
+[$s, $html] = adminPost('products.php?stall=sinugbox', ['action' => 'restock', 'sku' => $adminSku, 'qty_change' => 6]);
 check('admin restocks +6', str_contains(flashText($html), "Stock updated for $adminSku"), flashText($html));
 check('students see the restocked amount', stockOf($adminSku) === $liempo + 6, stockOf($adminSku) . ' vs ' . ($liempo + 6));
-[$s, $html] = admin("products.php?stall=grill-station&history=$adminSku");
+[$s, $html] = admin("products.php?stall=sinugbox&history=$adminSku");
 check('the restock is in the stock history', str_contains($html, 'Restock from the admin pages'), "HTTP $s");
-adminPost('products.php?stall=grill-station', ['action' => 'restock', 'sku' => $adminSku, 'qty_change' => -6]);
+adminPost('products.php?stall=sinugbox', ['action' => 'restock', 'sku' => $adminSku, 'qty_change' => -6]);
 check('…and taking 6 back works too', stockOf($adminSku) === $liempo, json_encode(stockOf($adminSku)));
-[$s, $html] = adminPost('products.php?stall=grill-station', ['action' => 'update', 'sku' => $adminSku, 'price' => '95', 'reorder_level' => '4']);
+[$s, $html] = adminPost('products.php?stall=sinugbox', ['action' => 'update', 'sku' => $adminSku, 'price' => '95', 'reorder_level' => '4']);
 check('admin turns the item off (not for sale)', str_contains(flashText($html), "Saved $adminSku"), flashText($html));
 [$s, $b] = http('GET', "$K/menu-items/$adminSku");
 check('students see it as not available', ($b['item']['available'] ?? true) === false, json_encode($b['item']['available'] ?? null));
-adminPost('products.php?stall=grill-station', ['action' => 'update', 'sku' => $adminSku, 'price' => '95', 'reorder_level' => '4', 'is_active' => 'on']);
+adminPost('products.php?stall=sinugbox', ['action' => 'update', 'sku' => $adminSku, 'price' => '95', 'reorder_level' => '4', 'is_active' => 'on']);
 check('…and back on', (http('GET', "$K/menu-items/$adminSku")[1]['item']['available'] ?? false) === true);
 [$s, $html] = admin('reports.php?days=30');
 check('the sales report shows revenue for the last 30 days', $s === 200 && preg_match('/<div class="label">Revenue<\/div><div class="value">₱[1-9]/u', $html) === 1, "HTTP $s");

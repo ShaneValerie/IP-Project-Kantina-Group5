@@ -142,7 +142,7 @@
   }
 
   // Search matches the stall name, its category and its description, so "coffee"
-  // finds Kape Kanto. Searching inside each stall's menu would need a new endpoint.
+  // finds Burgeran. Searching inside each stall's menu would need a new endpoint.
   function matchesQuery(s) {
     if (!query) return true;
     return [s.name, s.category, s.description].some(v => String(v || '').toLowerCase().includes(query));

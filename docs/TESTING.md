@@ -89,7 +89,7 @@ Password for all: **`kantina123`**
 | Where | Login |
 |---|---|
 | Student app | `21-0942` (Ana Reyes), `22-1188` (Leo Martinez), `23-0571` (Mia Santos) |
-| Store console | `stall-01` Lola's Silog · `stall-02` Kape Kanto · `stall-03` Noodle Bar · `stall-04` Grill Station |
+| Store console | `stall-01` Burp · `stall-02` Burgeran · `stall-03` Pabugnaone · `stall-04` Sinugbox |
 | Admin pages | `admin` |
 
 > **One browser = one Kantina login** for the student app and the store console: they keep their login in the same place, so signing in as `stall-01` signs the student out in that browser. Test the student side in one browser (e.g. Chrome) and the store console in another (e.g. Edge, or a private window). The admin pages have their own sign-in and work in either.
@@ -185,9 +185,9 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 1 | Open the student app. Sign in with `21-0942` / `kantina123` | Home page with the stalls and category filters |
 | 2 | Try signing in with a wrong password | An error message; you stay on the sign-in page |
 | 3 | Tap a category filter, then **All** | The stall list filters, then shows everything again |
-| 4 | Open **Lola's Silog** | Menu grouped into sections, with prices |
+| 4 | Open **Burp** | Menu grouped into sections, with prices |
 | 5 | Open **Tapsilog**, pick an add-on, type a note, press **Add** | The item is added to your tray |
-| 6 | Go back and add an item from **Kape Kanto** (a second stall) | The tray shows both stalls |
+| 6 | Go back and add an item from **Burgeran** (a second stall) | The tray shows both stalls |
 | 7 | Open the tray. Change a quantity with **Edit**, then **Done**. **Remove** one item | Totals update each time |
 | 8 | Go to checkout. Choose a **Pickup time** | Only open times are offered |
 | 9 | Choose **GCash** and continue | The demo GCash page, clearly labelled as a demo |
@@ -211,7 +211,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 
 | # | Do this | Expect |
 |---|---|---|
-| 1 | Open the store console login. Sign in with `stall-01` / `kantina123` | The orders board for Lola's Silog only |
+| 1 | Open the store console login. Sign in with `stall-01` / `kantina123` | The orders board for Burp only |
 | 2 | Place a new counter order in Browser 1 and look at it on the board | **Start** right away, "Collect ₱…" on the card, and **Paid and picked up** as the last button |
 | 3 | Look at the GCash order from C1 step 10 | It's already **Paid** |
 | 4 | Press **Start**, then **Mark ready**, then **Complete** | The order moves through Preparing → Ready → Completed; the student's tracking page follows |
@@ -221,8 +221,8 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 8 | Open **Tables**. Click a free slot | It turns **Blocked**. Click again to free it |
 | 9 | Pick the date of the reservation from C1 step 16 | Its table and time show as reserved (the page refreshes every 15 seconds) |
 | 10 | Open **Analytics**. Switch **7 days** / **30 days** | Revenue by day, top items and peak hours, from the sales ledger |
-| 11 | Sign in as `stall-02` and look at the orders board | You only see Kape Kanto's orders, never Lola's Silog's |
-| 12 | Back as `stall-01`: in the student app (Browser 1), pay for a Lola's Silog order with GCash, then **Cancel order** before the stall starts it. Open **Refunds** in the store console | It's under **To refund** with the amount (₱5 service fee included if it was the only order of that checkout) |
+| 11 | Sign in as `stall-02` and look at the orders board | You only see Burgeran's orders, never Burp's |
+| 12 | Back as `stall-01`: in the student app (Browser 1), pay for a Burp order with GCash, then **Cancel order** before the stall starts it. Open **Refunds** in the store console | It's under **To refund** with the amount (₱5 service fee included if it was the only order of that checkout) |
 | 13 | Type a note (e.g. "GCash ref 1234") and press **Mark refunded**, then confirm | It moves to **Refunded in the last 30 days**. The student's order shows "refunded" in **Orders → History**, and its tracking page shows a **Refunded** step |
 
 ### C3. Admin pages: ERP module (signed in as `admin`)
@@ -291,7 +291,7 @@ Book a table more than 30 minutes ahead. About 30 minutes before the table time,
 | Try | Expect |
 |---|---|
 | Open the store console's orders page while signed in as a student | Sent to the store console login |
-| Sign in as `stall-02` and look for Lola's Silog orders | Not visible |
+| Sign in as `stall-02` and look for Burp orders | Not visible |
 | Open `kantina/api/orders` in the browser with no login | `401` JSON error |
 | Open `…/kantina/admin/products.php` without signing in to the admin pages | Sent to the admin sign-in |
 | Sign in to the admin pages as `stall-01` | Refused: only `admin` accounts |
@@ -329,7 +329,7 @@ curl -s http://localhost:8000/api/orders -H "Authorization: Bearer $TOKEN"
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/seller/orders -H "Authorization: Bearer $TOKEN"
 
 # 4. An item's current price and stock (no login needed)
-curl -s http://localhost:8000/api/menu-items/LS-TAPSILOG
+curl -s http://localhost:8000/api/menu-items/BP-TAPSILOG
 ```
 
 The full list of endpoints with example responses is in [API.md](API.md).

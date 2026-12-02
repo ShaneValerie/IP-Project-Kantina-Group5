@@ -337,7 +337,7 @@ function renderReceipt() {
       // Pickup QR only while there's something to pick up (not for a cancelled order).
       document.getElementById('receipt-qr').hidden = !live.length;
       if (live.length && window.Qr) Qr.show(document.getElementById('receipt-qr'), c.ref, 'Pickup QR code for ' + c.ref);
-      // Refunds owed or done for cancelled orders of this checkout ("₱70 to be refunded by Kape Kanto").
+      // Refunds owed or done for cancelled orders of this checkout ("₱70 to be refunded by Burgeran").
       const refunds = c.orders.filter(o => o.refund).map(o => o.refund.text);
       if (!live.length) {
         setText('receipt-title', unclaimed.length ? 'This order was not picked up' : 'This order was cancelled');

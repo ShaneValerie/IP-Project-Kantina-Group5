@@ -82,8 +82,8 @@ components:
     Stall:
       type: object
       properties:
-        id: { type: string, example: lolas-silog }
-        name: { type: string, example: "Lola's Silog" }
+        id: { type: string, example: burp }
+        name: { type: string, example: "Burp" }
         category: { type: string, example: Rice meals }
         description: { type: string }
         photo_url: { type: string, nullable: true }
@@ -98,7 +98,7 @@ components:
     MenuItem:
       type: object
       properties:
-        sku: { type: string, example: LS-TAPSILOG }
+        sku: { type: string, example: BP-TAPSILOG }
         name: { type: string, example: Tapsilog }
         description: { type: string }
         type: { type: string, enum: [menu, addon] }
@@ -113,9 +113,9 @@ components:
       type: object
       required: [sku, qty]
       properties:
-        sku: { type: string, example: LS-TAPSILOG }
+        sku: { type: string, example: BP-TAPSILOG }
         qty: { type: integer, minimum: 1, maximum: 20, example: 1 }
-        addons: { type: array, items: { type: string }, example: [LS-ADD-RICE] }
+        addons: { type: array, items: { type: string }, example: [BP-ADD-RICE] }
         note: { type: string, maxLength: 200, example: no onions }
     LineItem:
       type: object
@@ -192,7 +192,7 @@ components:
         amount: { type: number, example: 105 }
         refunded_at: { type: string, format: date-time, nullable: true }
         note: { type: string, nullable: true, example: GCash ref 1234 }
-        text: { type: string, example: "₱105 to be refunded by Lola's Silog" }
+        text: { type: string, example: "₱105 to be refunded by Burp" }
     SellerRefund:
       type: object
       properties:
@@ -297,8 +297,8 @@ components:
     StallSettings:
       type: object
       properties:
-        id: { type: string, example: lolas-silog }
-        name: { type: string, example: Lola's Silog }
+        id: { type: string, example: burp }
+        name: { type: string, example: Burp }
         description: { type: string, nullable: true }
         opens_at: { type: string, example: "07:00" }
         closes_at: { type: string, example: "18:00" }
@@ -466,7 +466,7 @@ paths:
       tags: [Catalog]
       summary: One stall
       security: []
-      parameters: [ { name: id, in: path, required: true, schema: { type: string, example: lolas-silog } } ]
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, example: burp } } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stall: { $ref: '#/components/schemas/Stall' } } } } } }
         '404': { $ref: '#/components/responses/Error' }
@@ -475,7 +475,7 @@ paths:
       tags: [Catalog]
       summary: A stall's menu grouped by section
       security: []
-      parameters: [ { name: id, in: path, required: true, schema: { type: string, example: lolas-silog } } ]
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, example: burp } } ]
       responses:
         '200':
           description: OK
@@ -491,7 +491,7 @@ paths:
       tags: [Catalog]
       summary: One menu item with its add-ons
       security: []
-      parameters: [ { name: sku, in: path, required: true, schema: { type: string, example: LS-TAPSILOG } } ]
+      parameters: [ { name: sku, in: path, required: true, schema: { type: string, example: BP-TAPSILOG } } ]
       responses:
         '200':
           description: OK
@@ -510,7 +510,7 @@ paths:
       security: []
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
-        - { name: stalls, in: query, description: comma-separated stall ids, schema: { type: string, example: 'lolas-silog,kape-kanto' } }
+        - { name: stalls, in: query, description: comma-separated stall ids, schema: { type: string, example: 'burp,burgeran' } }
         - { name: qty, in: query, description: 'items in the tray per stall, same order as stalls (default 1 each); capacity is 20 items per stall per slot', schema: { type: string, example: '3,1' } }
       responses:
         '200': { description: OK }
