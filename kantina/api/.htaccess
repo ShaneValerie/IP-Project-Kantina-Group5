@@ -1,6 +1,12 @@
 # Send every API request to index.php (front controller)
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # #136 Send http:// to https://, the same rule as in kantina/.htaccess. It's repeated here
+  # because this folder has its own RewriteEngine, so Apache doesn't use the parent's rules.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
   # Some hosts drop the Authorization header unless it is passed on explicitly
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
