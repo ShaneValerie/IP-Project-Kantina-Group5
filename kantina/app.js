@@ -19,12 +19,27 @@ const NAV_LINKS = [
   const actions = document.querySelector('.topnav-actions');
   const user = typeof Auth !== 'undefined' && Auth.user();
   if (actions && user && user.role === 'student') {
-    const chip = document.createElement('a');
-    chip.className = 'topnav-profile' + (page === 'profile' ? ' active' : '');
-    chip.href = 'profile.html';
-    chip.innerHTML = `<span class="topnav-avatar" aria-hidden="true">${escapeHtml(user.initials || '')}</span>`
-      + `<span>${escapeHtml(user.first_name || 'Profile')}</span>`;
-    actions.appendChild(chip);
+    const box = document.createElement('div');
+    box.className = 'topnav-user';
+    box.innerHTML =
+      `<a class="topnav-profile${page === 'profile' ? ' active' : ''}" href="profile.html">`
+      + `<span class="topnav-avatar" aria-hidden="true">${escapeHtml(user.initials || '')}</span>`
+      + `<span>${escapeHtml(user.first_name || 'Profile')}</span>`
+      + `<svg class="topnav-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      + `</a>`
+      // Opens on hover, and on keyboard focus so it isn't mouse-only.
+      + `<div class="topnav-menu">`
+      + `<a href="profile.html">View profile</a>`
+      + `<a href="orders.html">My orders</a>`
+      + `<button type="button" data-signout>Sign out</button>`
+      + `</div>`;
+    actions.appendChild(box);
+    // Signing out empties the tray, so ask first when there is something in it.
+    box.querySelector('[data-signout]').addEventListener('click', () => {
+      const n = Cart.count();
+      if (n && !confirm(`Sign out? The ${n} item${n === 1 ? '' : 's'} in your tray will be removed.`)) return;
+      Auth.logout();
+    });
   }
 })();
 

@@ -1313,6 +1313,27 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
   color:var(--ink-soft); font-size:14px; font-weight:600; text-decoration:none;
 }
 .topnav-profile:hover, .topnav-profile.active{ color:var(--green); border-color:var(--green); }
+.topnav-profile .topnav-caret{ width:15px; height:15px; margin-left:-2px; }
+
+/* Profile menu: opens on hover, and on keyboard focus so it is not mouse-only. */
+.topnav-user{ position:relative; }
+.topnav-menu{
+  position:absolute; right:0; top:100%; z-index:40; display:none; min-width:168px; margin-top:6px;
+  background:var(--white); border:1px solid var(--border); border-radius:var(--radius-md);
+  box-shadow:0 10px 24px rgba(1,45,25,0.12); padding:6px; flex-direction:column;
+}
+.topnav-user:hover .topnav-menu, .topnav-user:focus-within .topnav-menu{ display:flex; }
+/* Keeps the pointer inside the box while it travels from the chip to the menu. */
+.topnav-menu::before{ content:''; position:absolute; left:0; right:0; top:-8px; height:8px; }
+.topnav-menu a, .topnav-menu button{
+  display:block; width:100%; text-align:left; padding:9px 12px; border:none; border-radius:var(--radius-sm);
+  background:none; color:var(--ink); font:inherit; font-size:14px; font-weight:600; text-decoration:none; cursor:pointer;
+}
+.topnav-menu a:hover, .topnav-menu button:hover, .topnav-menu a:focus-visible, .topnav-menu button:focus-visible{
+  background:var(--green-tint); color:var(--green);
+}
+.topnav-menu button[data-signout]{ color:#B42318; }
+.topnav-menu button[data-signout]:hover{ background:#FDECEA; color:#B42318; }
 .topnav-avatar{
   display:grid; place-items:center; width:26px; height:26px; border-radius:50%;
   background:var(--yellow); color:var(--ink); font-size:11.5px; font-weight:700; letter-spacing:0.02em;
