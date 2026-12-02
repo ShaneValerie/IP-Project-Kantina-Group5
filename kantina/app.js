@@ -481,6 +481,14 @@ function renderTrackedOrder(o) {
   const trackingQr = document.getElementById('tracking-qr');
   if (trackingQr) trackingQr.hidden = o.status === 'cancelled';
   if (window.Qr && o.status !== 'cancelled') Qr.show(trackingQr, o.ref, 'Pickup QR code for order ' + o.ref);
+  // The staff can type this if the scan fails.
+  const qrRef = document.getElementById('tracking-qr-ref');
+  if (qrRef) {
+    qrRef.textContent = o.ref;
+    qrRef.hidden = o.status === 'cancelled';
+  }
+  const pickupCard = document.querySelector('.pickup-card');
+  if (pickupCard) pickupCard.hidden = o.status === 'cancelled';
   const steps = document.getElementById('tracking-steps');
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);
