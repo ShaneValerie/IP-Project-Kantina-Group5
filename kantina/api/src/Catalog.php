@@ -9,11 +9,15 @@
  */
 final class Catalog
 {
+    private const SEARCH_MIN_CHARS = 2;
+    private const SEARCH_LIMIT = 20;
+
     public static function routes(Router $r): void
     {
         $r->get('/stalls', [self::class, 'listStalls']);
         $r->get('/stalls/{id}', fn(Request $q) => ['stall' => self::formatStall(self::stall($q->params['id']))]);
         $r->get('/stalls/{id}/menu', [self::class, 'stallMenu']);
+        $r->get('/menu-items', [self::class, 'searchItems']);
         $r->get('/menu-items/{sku}', [self::class, 'showItem']);
     }
 
@@ -48,6 +52,40 @@ final class Catalog
             'stall' => $formatted,
             'sections' => array_map(fn($name, $items) => ['name' => $name, 'items' => $items], array_keys($sections), array_values($sections)),
         ];
+    }
+
+    /**
+     * GET /menu-items?q=tapsilog — search dishes across every published stall.
+     * Used by the home page search bar. Add-ons are left out: a student can't
+     * order "Extra rice" on its own. Needs 2 characters, returns at most 20.
+     */
+    public static function searchItems(Request $req): array
+    {
+        $q = trim((string) ($req->query['q'] ?? ''));
+        if (mb_strlen($q) < self::SEARCH_MIN_CHARS) {
+            return ['query' => $q, 'items' => []];
+        }
+        // Escape the LIKE wildcards so a student typing % or _ searches for that character.
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $q) . '%';
+        $rows = Db::all(
+            "SELECT m.* FROM menu_items m JOIN stalls s ON s.id = m.stall_id
+              WHERE m.is_published = 1 AND m.type = 'menu' AND s.is_published = 1
+                AND (m.name LIKE ? OR m.description LIKE ?)
+              ORDER BY m.name LIMIT " . self::SEARCH_LIMIT,
+            [$like, $like]
+        );
+        $stalls = [];
+        $items = [];
+        foreach ($rows as $row) {
+            $id = $row['stall_id'];
+            if (!isset($stalls[$id])) {
+                $stalls[$id] = self::formatStall(self::stall($id));
+            }
+            $item = self::formatItem($row, $stalls[$id]);
+            $item['stall'] = ['id' => $stalls[$id]['id'], 'name' => $stalls[$id]['name']];
+            $items[] = $item;
+        }
+        return ['query' => $q, 'items' => $items];
     }
 
     public static function showItem(Request $req): array

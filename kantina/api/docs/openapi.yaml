@@ -486,6 +486,23 @@ paths:
                 properties:
                   stall: { $ref: '#/components/schemas/Stall' }
                   sections: { type: array, items: { type: object, properties: { name: { type: string }, items: { type: array, items: { $ref: '#/components/schemas/MenuItem' } } } } }
+  /menu-items:
+    get:
+      tags: [Catalog]
+      summary: Search dishes across every stall
+      description: 'Matches the name and description of published dishes. Under 2 characters returns an empty list. Add-ons are excluded; at most 20 results.'
+      security: []
+      parameters: [ { name: q, in: query, schema: { type: string, example: tapsilog } } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query: { type: string }
+                  items: { type: array, items: { $ref: '#/components/schemas/MenuItem' } }
   /menu-items/{sku}:
     get:
       tags: [Catalog]
