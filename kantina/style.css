@@ -144,7 +144,13 @@ button, input, textarea{ font-family:inherit; }
   border:1.5px solid var(--border); border-radius:var(--radius-md); padding:11px 13px; color:var(--ink-faint);
 }
 .search-bar svg{ width:17px; height:17px; flex-shrink:0; color:var(--ink-faint); }
-.search-bar span{ font-size:14.5px; }
+.search-bar input{
+  flex:1; min-width:0; padding:0; border:none; background:transparent;
+  font:inherit; font-size:14.5px; color:var(--ink);
+}
+.search-bar input::placeholder{ color:var(--ink-faint); }
+.search-bar input:focus{ outline:none; }
+.search-bar:focus-within{ border-color:var(--green); }
 
 .chip-row{ display:flex; gap:8px; margin-top:14px; overflow-x:auto; padding-bottom:2px; }
 .chip{
