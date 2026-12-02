@@ -67,6 +67,7 @@
       <div class="dish-list" id="dish-list" hidden></div>
 
       <p class="load-msg" id="search-empty" hidden></p>
+      <p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
     </div>
   </div>
 
@@ -128,6 +129,7 @@
   const dishLabelEl = document.getElementById('dish-label');
   const dishEl = document.getElementById('dish-list');
   const emptyEl = document.getElementById('search-empty');
+  const statusEl = document.getElementById('search-status');
   let stalls = [];
   let dishes = [];         // from GET /menu-items?q=, only while searching
   let dishQuery = null;    // which query `dishes` belongs to, so stale results are never shown
@@ -203,6 +205,13 @@
       : searching
         ? 'Nothing matches \u201c' + searchEl.value.trim() + '\u201d' + (category ? ' in ' + category : '') + '.'
         : 'No stalls in this category yet.';
+
+    // Screen readers hear a short summary once the search has settled, so the
+    // list quietly changing underneath them is announced.
+    statusEl.textContent = !searching || !dishesReady ? ''
+      : nothing ? emptyEl.textContent
+      : [shown.length && countEl.textContent, dishes.length && dishLabelEl.textContent]
+          .filter(Boolean).join(' and ') + ' for \u201c' + searchEl.value.trim() + '\u201d';
   }
 
   // The dish search runs a moment after typing stops. A late answer to an older
