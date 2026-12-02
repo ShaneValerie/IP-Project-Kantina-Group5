@@ -177,7 +177,7 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 Searches the **name and description** of every published dish, in every published stall. Used by the home page search bar.
 ```json
 { "query": "tapsilog",
-  "items": [ { …MenuItem…, "stall": { "id": "lolas-silog", "name": "Lola's Silog" } } ] }
+  "items": [ { …MenuItem…, "stall": { "id": "burp", "name": "Burp" } } ] }
 ```
 Fewer than 2 characters returns an empty list rather than an error. Add-ons are never returned, and at most 20 dishes come back, sorted by name.
 
