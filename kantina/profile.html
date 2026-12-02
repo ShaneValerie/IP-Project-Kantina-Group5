@@ -165,8 +165,11 @@
       .finally(() => { toggle.disabled = false; });
   });
 
+  // Signing out empties the tray, so ask first when there is something in it.
   document.getElementById('signout').addEventListener('click', (e) => {
     e.preventDefault();
+    const n = Cart.count();
+    if (n && !confirm(`Sign out? The ${n} item${n === 1 ? '' : 's'} in your tray will be removed.`)) return;
     Auth.logout();
   });
 

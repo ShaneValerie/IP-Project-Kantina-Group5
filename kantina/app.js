@@ -14,6 +14,18 @@ const NAV_LINKS = [
   nav.innerHTML = NAV_LINKS.map(l =>
     `<a href="${l.href}"${l.activeOn.includes(page) ? ' class="active"' : ''}>${l.label}</a>`
   ).join('');
+
+  // Who's signed in, top right, linking to Profile (Sign out lives on that page).
+  const actions = document.querySelector('.topnav-actions');
+  const user = typeof Auth !== 'undefined' && Auth.user();
+  if (actions && user && user.role === 'student') {
+    const chip = document.createElement('a');
+    chip.className = 'topnav-profile' + (page === 'profile' ? ' active' : '');
+    chip.href = 'profile.html';
+    chip.innerHTML = `<span class="topnav-avatar" aria-hidden="true">${escapeHtml(user.initials || '')}</span>`
+      + `<span>${escapeHtml(user.first_name || 'Profile')}</span>`;
+    actions.appendChild(chip);
+  }
 })();
 
 // ── Toast ──

@@ -1306,6 +1306,17 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 }
 .topnav-signout:hover{ color:var(--green); border-color:var(--green); }
 .topnav-actions{ display:flex; align-items:center; gap:10px; }
+.topnav-profile{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 14px 6px 6px; border-radius:999px;
+  border:1px solid var(--border); background:var(--white);
+  color:var(--ink-soft); font-size:14px; font-weight:600; text-decoration:none;
+}
+.topnav-profile:hover, .topnav-profile.active{ color:var(--green); border-color:var(--green); }
+.topnav-avatar{
+  display:grid; place-items:center; width:26px; height:26px; border-radius:50%;
+  background:var(--yellow); color:var(--ink); font-size:11.5px; font-weight:700; letter-spacing:0.02em;
+}
 
 /* ---------- Real QR codes (js/qr.js, from GET /qr) ---------- */
 .qr-img{ width:100%; height:100%; display:block; object-fit:contain; }

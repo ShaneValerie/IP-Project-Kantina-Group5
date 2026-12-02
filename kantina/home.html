@@ -25,7 +25,6 @@
         <a class="icon-btn" href="cart.html" aria-label="Cart">
           <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M6 6h15l-1.5 9h-12L6 6Zm0 0L5 3H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/></svg>
         </a>
-        <button class="topnav-signout" type="button" data-signout><svg viewBox="0 0 24 24" fill="none" width="17" height="17" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign out</button>
       </div>
     </div>
   </div>
@@ -99,16 +98,6 @@
 // Chips filter the list without another request.
 (function () {
   const user = Auth.requireStudent();
-
-  // Sign out (top bar on a computer, header icon on a phone). Same as Profile → Sign out.
-  // Signing out empties the tray, so ask first only if there's something in it.
-  document.querySelectorAll('[data-signout]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const n = Cart.count();
-      if (n && !confirm(`Sign out? The ${n} item${n === 1 ? '' : 's'} in your tray will be removed.`)) return;
-      Auth.logout();
-    });
-  });
 
   // Greeting changes with the time of day (canteen serves 7 AM to 6 PM).
   const name = user.first_name;
