@@ -14,6 +14,7 @@
     <h1>Tables</h1>
     <label class="context-label">
       <select id="day-picker" aria-label="Day"></select>
+      <span id="day-fixed" hidden></span>
       <span>· Lawrence Bunzel Canteen</span>
     </label>
   </header>
@@ -166,6 +167,12 @@
 
   // ---------- day picker ----------
   function renderDays(days) {
+    // Same-day only (#103): hide the picker when there is only today to choose.
+    const oneDay = days.length < 2;
+    dayPicker.hidden = oneDay;
+    const fixed = document.getElementById("day-fixed");
+    fixed.hidden = !oneDay;
+    fixed.textContent = oneDay ? (days[0] ? days[0].label : "Today") : "";
     dayPicker.innerHTML = days.map(d =>
       `<option value="${escapeHtml(d.date)}" ${d.date === date ? "selected" : ""}>${escapeHtml(d.label)}</option>`
     ).join("");

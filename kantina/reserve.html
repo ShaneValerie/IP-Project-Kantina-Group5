@@ -35,14 +35,14 @@
   </div>
   <div class="flow-head-text">
     <h1 id="reserve-title">Save a seat</h1>
-    <p>Pick a day, time and table</p>
+    <p id="rsv-subtitle">Pick a day, time and table</p>
   </div>
   </header>
 
   <div class="scroll" style="position:relative;">
     <div class="rsv-body">
 
-      <div class="section-label">Day</div>
+      <div class="section-label" id="day-label">Day</div>
       <div class="rsv-chip-row" id="day-group" role="group" aria-label="Day"></div>
 
       <div class="rsv-reserve-cols">
@@ -142,6 +142,12 @@
   function render(res) {
     state.date = res.date;
     state.time = res.time;
+    // Same-day only (#103): one day means there is nothing to pick between.
+    const oneDay = (res.days || []).length < 2;
+    dayEl.hidden = oneDay;
+    document.getElementById('day-label').hidden = oneDay;
+    const sub = document.getElementById('rsv-subtitle');
+    if (sub) sub.textContent = oneDay ? 'Pick a time and table' : 'Pick a day, time and table';
     dayEl.innerHTML = res.days.map(d =>
       `<button class="rsv-chip" type="button" data-date="${escapeHtml(d.date)}" aria-pressed="${d.date === res.date}">${escapeHtml(d.label)}</button>`).join('');
     const past = {};

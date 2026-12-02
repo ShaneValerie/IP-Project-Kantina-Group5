@@ -203,6 +203,7 @@ Go through each table in order. If a result doesn't match, note the step number,
 | 17b | Open **Your reservations** and **Cancel** that table | The confirmation says the food order won't be cancelled and becomes takeout. After cancelling, the reservation shows Cancelled, the order is still under **Orders → Active**, and on the store console board it no longer shows a table |
 | 17c | Reserve: set the party size to **1** and look at a 6-seat table on the map | It says "6 seats · for 3+ people" and can't be picked |
 | 17d | Reserve a third table for the same day | Refused: you can reserve up to 2 tables a day |
+| 17e | Try to reserve for tomorrow | Not offered: the day picker is gone and only today can be booked |
 | 18 | Open **Profile** | Your name, student ID, order and reservation counts |
 | 19 | Open **Help and feedback**. Choose **Problem with an order**, pick an order, write a message, **Send feedback** | Your feedback appears in the list with a ticket number (`TCK-…`) |
 | 20 | Sign out | Back to the sign-in page |

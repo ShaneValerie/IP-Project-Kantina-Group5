@@ -485,6 +485,7 @@ button, input, textarea{ font-family:inherit; }
 .rsv-body .section-label:first-child{ margin-top:14px; }
 
 .rsv-chip-row{ display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; }
+.rsv-chip-row[hidden]{ display:none; }
 .rsv-chip{
   flex-shrink:0; padding:9px 16px; border-radius:20px; font-size:13.5px; font-weight:600;
   border:1.5px solid var(--border); background:var(--white); color:var(--ink-soft); cursor:pointer;

@@ -72,6 +72,12 @@ function section(string $title): void
     echo "\n$title\n";
 }
 
+/** Says a group of checks could not run, without counting it as a pass or a failure. */
+function skipped(string $why): void
+{
+    echo "  \033[33m–\033[0m $why\n";
+}
+
 function bearer(?string $token): array
 {
     return $token ? ['Authorization' => "Bearer $token"] : [];
@@ -542,8 +548,25 @@ check('the sales ledger lists walk-in sales too', $s === 200 && str_contains($ht
 
 // ------------------------------------------------------------------ reservations
 section('Reservations');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
-[$s, $av] = http('GET', "$K/tables/availability?date=$tomorrow&time=14:30&party=2");
+// Tables are same-day only (#103), so every check below needs a slot still to come
+// today. Outside the canteen's booking hours there is nothing to test.
+$day = date('Y-m-d');
+[$s, $slotList] = http('GET', "$K/tables/availability?date=$day");
+$future = array_values(array_filter(
+    $slotList['slots'] ?? [],
+    fn($time) => strtotime("$day $time") > time() + 50 * 60   // room to order food for it too
+));
+$resTime = $future[0] ?? null;
+if ($resTime === null) {
+    skipped('Reservations: no table slot left today (bookings run ' . ($slotList['slots'][0] ?? '07:30')
+        . '-' . (end($slotList['slots']) ?: '17:30') . '). Re-run during canteen hours.');
+    goto afterReservations;
+}
+$resLabel = date('g:i A', strtotime("$day $resTime"));
+$foodOk = date('H:i', strtotime("$day $resTime") - 15 * 60);     // inside the pickup window
+$plusHour = strtotime("$day $resTime") + 60 * 60;                // well outside it
+$foodBad = date('Y-m-d', $plusHour) === $day ? date('H:i', $plusHour) : date('H:i', strtotime("$day $resTime") - 60 * 60);
+[$s, $av] = http('GET', "$K/tables/availability?date=$day&time=$resTime&party=2");
 $free = null;
 $bigFree = null;
 foreach ($av['tables'] ?? [] as $t) {
@@ -552,14 +575,14 @@ foreach ($av['tables'] ?? [] as $t) {
 }
 check('availability lists a free table', $free !== null, "HTTP $s");
 check('a 6-seat table is marked too big for 2 people', ($bigFree['fit_issue'] ?? '') === 'too_big' && ($bigFree['min_party'] ?? 0) === 3, json_encode($bigFree));
-[$s, $b] = http('POST', "$K/reservations", ['table' => $bigFree['code'] ?? 'T-07', 'date' => $tomorrow, 'time' => '14:30', 'party_size' => 1], bearer($student));
+[$s, $b] = http('POST', "$K/reservations", ['table' => $bigFree['code'] ?? 'T-07', 'date' => $day, 'time' => $resTime, 'party_size' => 1], bearer($student));
 check('1 person on a 6-seat table is refused (409 table_too_big)', $s === 409 && ($b['error']['code'] ?? '') === 'table_too_big', ($b['error']['code'] ?? '') . " HTTP $s");
-[$s, $b] = http('POST', "$K/reservations", ['table' => $free, 'date' => $tomorrow, 'time' => '14:30', 'party_size' => 2], bearer($student));
+[$s, $b] = http('POST', "$K/reservations", ['table' => $free, 'date' => $day, 'time' => $resTime, 'party_size' => 2], bearer($student));
 $rsv = $b['reservation']['ref'] ?? null;
 check("table $free reserved", $s === 201 && $rsv, json_encode($b['error'] ?? "HTTP $s"));
-[$s] = http('POST', "$K/reservations", ['table' => $free, 'date' => $tomorrow, 'time' => '14:30', 'party_size' => 2], bearer($student2));
+[$s] = http('POST', "$K/reservations", ['table' => $free, 'date' => $day, 'time' => $resTime, 'party_size' => 2], bearer($student2));
 check('same table and time refused for someone else (409)', $s === 409, "HTTP $s");
-[$s, $b] = http('GET', "$K/seller/tables?date=$tomorrow", null, bearer($staff1));
+[$s, $b] = http('GET', "$K/seller/tables?date=$day", null, bearer($staff1));
 $onMap = false;
 foreach ($b['tables'] ?? [] as $t) {
     foreach ($t['code'] === $free ? $t['slots'] : [] as $cell) {
@@ -569,31 +592,31 @@ foreach ($b['tables'] ?? [] as $t) {
 check('reservation shows on the store console map', $onMap);
 
 // Food for the table: pickup has to be around the table time (30 min before to 15 min after).
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $tomorrow, 'pickup_time' => '17:00', 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
-check('food for a 2:30 PM table with a 5 PM pickup is refused (409 reservation_mismatch)', $s === 409 && ($b['error']['code'] ?? '') === 'reservation_mismatch', ($b['error']['code'] ?? '') . " HTTP $s");
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $tomorrow, 'pickup_time' => '14:15', 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $day, 'pickup_time' => $foodBad, 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
+check("food for a $resLabel table with a $foodBad pickup is refused (409 reservation_mismatch)", $s === 409 && ($b['error']['code'] ?? '') === 'reservation_mismatch', ($b['error']['code'] ?? '') . " HTTP $s");
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $day, 'pickup_time' => $foodOk, 'payment_method' => 'counter', 'reservation_ref' => $rsv], bearer($student));
 $tableOrder = $b['checkout']['orders'][0]['ref'] ?? null;
-check('food for the table with a 2:15 PM pickup is accepted', $s === 201 && ($b['checkout']['table']['code'] ?? '') === $free, json_encode($b['error'] ?? "HTTP $s"));
+check("food for the table with a $foodOk pickup is accepted", $s === 201 && ($b['checkout']['table']['code'] ?? '') === $free, json_encode($b['error'] ?? "HTTP $s"));
 
-// Daily limit: fill up to the limit for tomorrow, then one more is refused.
+// Daily limit: fill up to the limit for today, then one more is refused.
 $maxPerDay = (int) ($config['reservations']['max_per_day'] ?? 2);
 [$s, $mine] = http('GET', "$K/reservations", null, bearer($student));
-$held = array_values(array_filter($mine['upcoming'] ?? [], fn($r) => $r['date'] === $tomorrow));
-$haveTomorrow = count($held);
+$held = array_values(array_filter($mine['upcoming'] ?? [], fn($r) => $r['date'] === $day));
+$haveToday = count($held);
 $held = array_map(fn($r) => [$r['time'], $r['end_time']], $held);
 $extra = [];
 $limitHit = null;
-foreach ($av['slots'] ?? [] as $time) {
+foreach ($future as $time) {
     $end = date('H:i', strtotime("2000-01-01 $time") + 45 * 60);
     foreach ($held as [$hs, $he]) {
         if ($time < $he && $end > $hs) continue 2;   // overlaps a table this student already has
     }
     $held[] = [$time, $end];
-    [$s, $avt] = http('GET', "$K/tables/availability?date=$tomorrow&time=$time&party=2");
+    [$s, $avt] = http('GET', "$K/tables/availability?date=$day&time=$time&party=2");
     $t = array_values(array_filter($avt['tables'] ?? [], fn($t) => $t['status'] === 'free' && $t['fits']))[0]['code'] ?? null;
-    [$s, $b] = http('POST', "$K/reservations", ['table' => $t, 'date' => $tomorrow, 'time' => $time, 'party_size' => 2], bearer($student));
+    [$s, $b] = http('POST', "$K/reservations", ['table' => $t, 'date' => $day, 'time' => $time, 'party_size' => 2], bearer($student));
     if ($s === 201) { $extra[] = $b['reservation']['ref']; continue; }
-    $limitHit = [$s, $b['error']['code'] ?? '', $haveTomorrow + count($extra)];
+    $limitHit = [$s, $b['error']['code'] ?? '', $haveToday + count($extra)];
     break;
 }
 check("more than $maxPerDay tables a day is refused (409 daily_limit)", $limitHit !== null && $limitHit[0] === 409 && $limitHit[1] === 'daily_limit' && $limitHit[2] === $maxPerDay, json_encode($limitHit));
@@ -609,6 +632,8 @@ check('reservation cancelled; its food order becomes takeout', $s === 200 && in_
 check('the order no longer has a table', $s === 200 && array_key_exists('table', $b['order'] ?? []) && $b['order']['table'] === null && $b['order']['status'] === 'pending',
     json_encode($b['order'] ?? "HTTP $s"));
 http('POST', "$K/orders/$tableOrder/cancel", null, bearer($student));
+
+afterReservations:
 
 // ------------------------------------------------------------------ CRM feedback
 section('Feedback tickets (CRM module): student → admin reply → student');

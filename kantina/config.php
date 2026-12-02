@@ -36,10 +36,11 @@ return [
 
     // Table reservations
     'reservations' => [
-        'slots' => ['11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30'],
+        // 7:30 AM to 5:30 PM, matching when the stalls are actually open (#103).
+        'slots' => ['07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30'],
         'duration_minutes' => 45,
         'grace_minutes' => 10,              // no-shows are released 10 minutes after the start time
-        'days_ahead' => 3,
+        'days_ahead' => 0,                  // same day only (#103)
         'max_per_day' => 2,                 // tables one student can reserve per day
         'reminder_minutes' => 30,           // reminder email this long before the table time
         'pickup_before_minutes' => 30,      // food for a table can be picked up from 30 minutes before the table time
