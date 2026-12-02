@@ -131,8 +131,25 @@ final class Orders
                 $counts[$row['stall_id']][hm($row['pickup_time'])] = (int) $row['n'];
             }
         }
+        // The periods are only tabs (Morning / Lunch / Afternoon). The stalls decide how
+        // late you can still order: a stall open past the last period extends it, and one
+        // that opens earlier pulls the first period back. Without stalls, use the config.
+        $defs = array_values(Config::get('pickup.periods'));
+        $last = count($defs) - 1;
+        $dayStart = $stalls ? min(array_map(fn($s) => substr($s['opens_at'], 0, 5), $stalls)) : null;
+        $dayEnd = $stalls ? max(array_map(fn($s) => substr($s['closes_at'], 0, 5), $stalls)) : null;
+
         $periods = [];
-        foreach (Config::get('pickup.periods') as $period) {
+        foreach ($defs as $i => $period) {
+            if ($i === 0 && $dayStart !== null && $dayStart < $period['from']) {
+                $period['from'] = $dayStart;
+            }
+            if ($i === $last && $dayEnd !== null && $dayEnd > $period['to']) {
+                $period['to'] = $dayEnd;
+            }
+            // Don't list times no stall could ever serve.
+            if ($dayStart !== null && $period['to'] <= $dayStart) { continue; }
+            if ($dayEnd !== null && $period['from'] >= $dayEnd) { continue; }
             $slots = [];
             for ($t = strtotime("$date {$period['from']}"); $t < strtotime("$date {$period['to']}"); $t += $step * 60) {
                 $time = date('H:i', $t);
@@ -146,7 +163,9 @@ final class Orders
                 }
                 $slots[] = ['time' => $time, 'label' => Support::clock($time), 'available' => $available];
             }
-            $periods[] = ['name' => $period['name'], 'slots' => $slots];
+            if ($slots) {
+                $periods[] = ['name' => $period['name'], 'slots' => $slots];
+            }
         }
         return $periods;
     }
