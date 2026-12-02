@@ -20,6 +20,9 @@ date_default_timezone_set('Asia/Manila');   // same clock as the app ("tomorrow"
 $BASE = rtrim($argv[1] ?? 'http://localhost:8000', '/');
 $K = "$BASE/api";
 $ADMIN = "$BASE/admin";
+// The admin password: the demo one locally; on the live site it's changed (docs/DEPLOYMENT.md Step 5b),
+// so pass it in ADMIN_PASSWORD (read -s ADMIN_PASSWORD; export ADMIN_PASSWORD) instead of typing it in the command.
+$ADMIN_PASSWORD = getenv('ADMIN_PASSWORD') ?: 'kantina123';
 $jar = tempnam(sys_get_temp_dir(), 'kantina-admin');
 register_shutdown_function(fn() => @unlink($jar));
 // Kantina's settings (config.php + config.local.php), e.g. the reservation limit per day.
@@ -181,12 +184,12 @@ check(!empty($g['enabled']) ? 'a fake Google token is rejected by Google (401)' 
 check('admin pages need signing in (sent to login.php)', str_ends_with(parse_url($url, PHP_URL_PATH) ?? '', '/login.php'), $url);
 [$s, $html] = adminPost('login.php', ['account' => 'admin', 'password' => 'wrong-password']);
 check('admin: wrong password is refused', str_contains($html, 'Wrong account or password'), "HTTP $s");
-[$s, $html, $url] = adminPost('login.php', ['account' => 'admin', 'password' => 'kantina123']);
+[$s, $html, $url] = adminPost('login.php', ['account' => 'admin', 'password' => $ADMIN_PASSWORD]);
 $adminIn = str_ends_with(parse_url($url, PHP_URL_PATH) ?? '', '/index.php') && str_contains($html, '<h1>Dashboard</h1>');
 check('admin signs in and sees the dashboard', $adminIn, "HTTP $s $url");
 [$s, $html, $url] = adminPost('login.php', ['account' => 'stall-01', 'password' => 'kantina123']);
 check('a staff account can\'t sign in to the admin pages', str_contains($html, 'Wrong account or password'), "HTTP $s");
-adminPost('login.php', ['account' => 'admin', 'password' => 'kantina123']);
+adminPost('login.php', ['account' => 'admin', 'password' => $ADMIN_PASSWORD]);
 
 if (!$student || !$staff1 || !$staff2 || !$student2 || !$adminIn) {
     exit("\nCannot continue without sign-in. Did you import the demo data (php database/install.php)?\n");

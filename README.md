@@ -67,6 +67,8 @@ You need **XAMPP** (PHP 8.1+ and MySQL/MariaDB) and Git.
 
 ### Demo accounts (password for all: `kantina123`)
 
+On the **live site** the `admin` password is changed after installing (`php tools/set-password.php admin`, see docs/DEPLOYMENT.md Step 5b), so `kantina123` only works there for the demo student and store accounts.
+
 | Where | Login |
 |---|---|
 | Student app | `21-0942` (Ana Reyes) — also `22-1188`, `23-0571` |

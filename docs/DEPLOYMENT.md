@@ -100,6 +100,27 @@ It should end with a `✓ … statements imported` line. Keep the single quotes 
 
 **If it fails with "Access denied … to database"**, import with phpMyAdmin instead: open phpMyAdmin from the panel, log in as `s<id>_kantina`, select the database, **Import**, choose `database/kantina.sql` from your laptop's copy of the repo, **Go**. The file is about 670 KB (it includes five weeks of demo sales).
 
+## Step 5b — Change the admin password (do not skip)
+
+The install creates the demo accounts with the password `kantina123`, and that password is written in this repo, which anyone can read. On the live site, give **`admin`** its own password right away. The admin can change prices and stock and reply to customers.
+
+```bash
+cd ~/kantina-src
+php tools/set-password.php admin
+```
+It asks for the new password **twice, without showing it** (8–72 characters; it refuses `kantina123`), and saves only a bcrypt hash. Share the password with the team **privately** (not in GitHub or the group chat).
+
+- The demo **student** (`21-0942` …) and **store** (`stall-01` …) accounts can keep `kantina123` for the defense demo. To change one: `php tools/set-password.php stall-01`.
+- Running `database/install.php` again resets every password to `kantina123`, so run this step again after a reinstall.
+- **No `php` command on the server?** On your laptop, make the hash without typing the password into the command:
+  ```bash
+  php -r 'echo password_hash(trim(fgets(STDIN)), PASSWORD_DEFAULT), PHP_EOL;'
+  ```
+  Type the new password, press Enter, and copy the line that starts with `$2y$`. In phpMyAdmin → `users` table → **SQL**:
+  ```sql
+  UPDATE users SET password_hash = '<the $2y$… line>' WHERE account = 'admin';
+  ```
+
 ## Step 6 — Copy the app into the web folder
 
 The `/.` copies the folder's contents, including the hidden `.htaccess` files and `config.local.php`:
@@ -112,14 +133,15 @@ ls -la ~/kantina.dcism.org/       # should list .htaccess, config.local.php, adm
 
 1. **Health check**: `https://kantina.dcism.org/api/health` shows `"ok": true` and `"db": true`.
 2. **Secrets are hidden**: `https://kantina.dcism.org/config.local.php` and `https://kantina.dcism.org/admin/_init.php` must show **403 Forbidden**. If not, stop and check that `.htaccess` was copied.
-3. **Admin pages**: `https://kantina.dcism.org/admin/`, sign in as `admin` / `kantina123`. The dashboard shows revenue, low stock and tickets.
-4. **Automated test, from the server**:
+3. **Admin pages**: `https://kantina.dcism.org/admin/`, sign in as `admin` with the password from **Step 5b** (`kantina123` must be refused). The dashboard shows revenue, low stock and tickets.
+4. **Automated test, from the server**. It signs in to the admin pages, so give it the new admin password (typed hidden, not in the command):
    ```bash
    cd ~/kantina-src
+   read -s -p "Admin password: " ADMIN_PASSWORD; echo; export ADMIN_PASSWORD
    php tests/smoke.php https://kantina.dcism.org
    ```
    Expect `140 passed`. If something fails, see [Troubleshooting](#troubleshooting).
-5. **Reset the demo data** (the test leaves a few orders behind): re-run the install command from step 5.
+5. **Reset the demo data** (the test leaves a few orders behind): re-run the install command from step 5, **then step 5b again** (the install puts `admin` back to `kantina123`).
 6. **On a phone, on mobile data:** open `https://kantina.dcism.org`, sign in as `21-0942`, place an order. On a laptop, move it through the store console (`/seller/login.html`, `stall-01`). Scan the order's QR code with the phone to try scan to claim.
 
 ## Step 8 — Turn on real emails (Brevo)
@@ -200,7 +222,7 @@ If the server has no `php` command for you, do the PHP steps on your laptop and 
    cd kantina-deploy
    ```
 2. Run the **step 4** `make-config` command there (Windows: `C:\xampp\php\php.exe tools/make-config.php …`).
-3. **Import the database** with phpMyAdmin (see step 5, "If it fails").
+3. **Import the database** with phpMyAdmin (see step 5, "If it fails"), then **change the admin password** (step 5b, "No `php` command on the server?").
 4. **Upload** the *contents* of `kantina-deploy/kantina/` into `kantina.dcism.org/`:
    - **FileZilla** (or WinSCP): host `sftp://ver.dcism.org`, port `22072`, your student ID and password. Turn on hidden files first (FileZilla: *Server → Force showing hidden files*) so `.htaccess` is uploaded.
    - **Or scp**, from inside `kantina-deploy`: `scp -P 22072 -r kantina/. <id>@ver.dcism.org:~/kantina.dcism.org/`
