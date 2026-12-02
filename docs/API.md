@@ -33,6 +33,7 @@ External APIs Kantina calls: **Brevo** (email), **Google Identity Services** (`/
 | GET | `/stalls` | Stalls with open/closed status (filter `?category=`) | No |
 | GET | `/stalls/{id}` | One stall | No |
 | GET | `/stalls/{id}/menu` | A stall's menu grouped by section, with current price and stock | No |
+| GET | `/menu-items` | Search dishes across every stall (`?q=`) | No |
 | GET | `/menu-items/{sku}` | One menu item with its add-ons | No |
 | GET | `/pickup-slots` | Pickup times for a date and the stalls in the tray | No |
 | POST | `/orders` | Check out the tray (one order per stall; takes the stock and records the sales) | Student |
@@ -171,6 +172,14 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
     { "name": "Add-ons", "items": [ { "sku": "LS-ADD-RICE", "name": "Extra rice", "price": 15, "stock": null, … } ] } ] }
 ```
 `photo_url` can be `null`, so show a placeholder. `stock` is `null` for made-to-order items.
+
+### `GET /menu-items?q=tapsilog`
+Searches the **name and description** of every published dish, in every published stall. Used by the home page search bar.
+```json
+{ "query": "tapsilog",
+  "items": [ { …MenuItem…, "stall": { "id": "lolas-silog", "name": "Lola's Silog" } } ] }
+```
+Fewer than 2 characters returns an empty list rather than an error. Add-ons are never returned, and at most 20 dishes come back, sorted by name.
 
 ### `GET /menu-items/{sku}`
 ```json

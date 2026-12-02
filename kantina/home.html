@@ -40,7 +40,7 @@
     <h2 id="greeting">What&rsquo;s for lunch?</h2>
     <div class="search-bar">
       <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <input id="stall-search" type="search" placeholder="Search stalls" aria-label="Search stalls" autocomplete="off" enterkeyhint="search">
+      <input id="stall-search" type="search" placeholder="Search food or stall" aria-label="Search food or stall" autocomplete="off" enterkeyhint="search">
     </div>
   </div>
 
@@ -62,6 +62,12 @@
       <div class="section-label" id="open-count">Loading stalls…</div>
 
       <div class="stall-list" id="stall-list"></div>
+
+      <div class="section-label" id="dish-label" hidden></div>
+      <div class="dish-list" id="dish-list" hidden></div>
+
+      <p class="load-msg" id="search-empty" hidden></p>
+      <p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
     </div>
   </div>
 
@@ -120,7 +126,13 @@
   const chipsEl = document.getElementById('category-chips');
   const countEl = document.getElementById('open-count');
   const searchEl = document.getElementById('stall-search');
+  const dishLabelEl = document.getElementById('dish-label');
+  const dishEl = document.getElementById('dish-list');
+  const emptyEl = document.getElementById('search-empty');
+  const statusEl = document.getElementById('search-status');
   let stalls = [];
+  let dishes = [];         // from GET /menu-items?q=, only while searching
+  let dishQuery = null;    // which query `dishes` belongs to, so stale results are never shown
   let category = '';
   let query = '';          // lower-case text typed in the search bar
   let openCountText = '';  // "3 stalls open now", kept while the search box is in use
@@ -141,29 +153,84 @@
       : `<div class="stall-card disabled" aria-disabled="true">${inner}</div>`;
   }
 
-  // Search matches the stall name, its category and its description, so "coffee"
-  // finds Kape Kanto. Searching inside each stall's menu would need a new endpoint.
+  // Searching looks in two places: the stalls already in the browser (name,
+  // category, description) and the dishes of every stall, which need
+  // GET /menu-items?q= because this page never loads other stalls' menus.
   function matchesQuery(s) {
     if (!query) return true;
     return [s.name, s.category, s.description].some(v => String(v || '').toLowerCase().includes(query));
   }
 
-  function emptyMessage() {
-    if (query) {
-      return 'No stall matches \u201c' + escapeHtml(searchEl.value.trim()) + '\u201d'
-        + (category ? ' in ' + escapeHtml(category) : '') + '.';
-    }
-    return 'No stalls in this category yet.';
+  function dishRow(i) {
+    const photo = i.photo_url
+      ? `<img class="photo-img" src="${escapeHtml(i.photo_url)}" alt="" loading="lazy">`
+      : PLACEHOLDER;
+    const note = i.sold_out ? ' \u00b7 Sold out today' : (i.available ? '' : ' \u00b7 Not available today');
+    const inner = `
+          <div class="menu-thumb">${photo}</div>
+          <div class="menu-text"><strong>${escapeHtml(i.name)}</strong><span>${escapeHtml(i.stall.name)} \u00b7 ${Fmt.peso(i.price)}${note}</span></div>`;
+    return i.available
+      ? `<a class="menu-row" href="item.html?sku=${encodeURIComponent(i.sku)}">${inner}</a>`
+      : `<div class="menu-row soldout">${inner}</div>`;
   }
 
-  function renderList() {
+  function render() {
     const shown = stalls.filter(s => (!category || s.category === category) && matchesQuery(s));
-    countEl.textContent = query
-      ? shown.length + (shown.length === 1 ? ' match' : ' matches')
+    const searching = query !== '';
+
+    countEl.textContent = searching
+      ? shown.length + (shown.length === 1 ? ' stall' : ' stalls')
       : openCountText;
-    listEl.innerHTML = shown.length
-      ? shown.map(stallCard).join('')
-      : `<p class="load-msg">${emptyMessage()}</p>`;
+    countEl.hidden = searching && !shown.length;
+    listEl.hidden = countEl.hidden;
+    listEl.innerHTML = shown.map(stallCard).join('');
+
+    // While the dish request for the current query is still out, the old
+    // results are stale: show neither them nor "nothing matches" yet.
+    const dishesReady = dishQuery === query;
+    const showDishes = searching && dishesReady && dishes.length > 0;
+    dishLabelEl.hidden = !showDishes;
+    dishEl.hidden = !showDishes;
+    dishLabelEl.textContent = dishes.length === 1 ? '1 dish' : dishes.length + ' dishes';
+    dishEl.innerHTML = showDishes ? dishes.map(dishRow).join('') : '';
+
+    // One letter only filters the stalls, so don't claim nothing matches:
+    // a dish could still match once there are two letters to search with.
+    const tooShort = searching && query.length < 2;
+    const nothing = searching ? (dishesReady && !shown.length && !dishes.length) : !shown.length;
+    const waiting = searching && !dishesReady && !shown.length;
+    emptyEl.hidden = !nothing && !waiting;
+    emptyEl.textContent = waiting ? 'Searching\u2026'
+      : tooShort ? 'Keep typing to search dishes too.'
+      : searching
+        ? 'Nothing matches \u201c' + searchEl.value.trim() + '\u201d' + (category ? ' in ' + category : '') + '.'
+        : 'No stalls in this category yet.';
+
+    // Screen readers hear a short summary once the search has settled, so the
+    // list quietly changing underneath them is announced.
+    statusEl.textContent = !searching || !dishesReady ? ''
+      : nothing ? emptyEl.textContent
+      : [shown.length && countEl.textContent, dishes.length && dishLabelEl.textContent]
+          .filter(Boolean).join(' and ') + ' for \u201c' + searchEl.value.trim() + '\u201d';
+  }
+
+  // The dish search runs a moment after typing stops. A late answer to an older
+  // query is thrown away, so results can never arrive out of order.
+  let dishTimer = null;
+  let dishSeq = 0;
+
+  function searchDishes() {
+    const seq = ++dishSeq;
+    const asked = query;
+    if (asked.length < 2) {
+      dishes = [];
+      dishQuery = asked;
+      render();
+      return;
+    }
+    Api.get('/menu-items', { q: asked })
+      .then(res => { if (seq === dishSeq) { dishes = res.items; dishQuery = asked; render(); } })
+      .catch(() => { if (seq === dishSeq) { dishes = []; dishQuery = asked; render(); } });
   }
 
   function renderChips(categories) {
@@ -181,12 +248,14 @@
       c.classList.toggle('active', on);
       c.setAttribute('aria-pressed', on);
     });
-    renderList();
+    render();
   });
 
   searchEl.addEventListener('input', () => {
     query = searchEl.value.trim().toLowerCase();
-    renderList();
+    render();
+    clearTimeout(dishTimer);
+    dishTimer = setTimeout(searchDishes, 250);
   });
 
   Api.get('/stalls')
@@ -197,7 +266,7 @@
         ? n + (n === 1 ? ' stall' : ' stalls') + ' open now'
         : 'No stalls open right now · pre-order for later';
       renderChips(res.categories);
-      renderList();
+      render();
     })
     .catch(err => {
       countEl.textContent = '';
