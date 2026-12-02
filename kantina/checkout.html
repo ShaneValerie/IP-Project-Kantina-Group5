@@ -46,7 +46,7 @@
       <div class="section-block">
         <h2 class="section-label">Pickup time</h2>
         <div id="pickup-slots"></div>
-        <p class="slot-note">Greyed slots are at kitchen capacity</p>
+        <p class="slot-note" id="slot-note">Greyed slots are at kitchen capacity</p>
       </div>
 
       <!-- Table -->
@@ -57,7 +57,10 @@
             <strong id="table-name"></strong>
             <span id="table-detail"></span>
           </div>
-          <button class="chip" type="button" onclick="window.location.href = 'reserve.html?from=checkout'">Change</button>
+          <div class="info-actions">
+            <button class="chip" type="button" id="table-remove" hidden>Remove</button>
+            <button class="chip" type="button" id="table-change">Change</button>
+          </div>
         </div>
       </div>
 
