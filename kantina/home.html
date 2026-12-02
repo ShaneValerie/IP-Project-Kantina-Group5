@@ -40,7 +40,7 @@
     <h2 id="greeting">What&rsquo;s for lunch?</h2>
     <div class="search-bar">
       <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span>Search food or stall</span>
+      <input id="stall-search" type="search" placeholder="Search stalls" aria-label="Search stalls" autocomplete="off" enterkeyhint="search">
     </div>
   </div>
 
@@ -119,8 +119,11 @@
   const listEl = document.getElementById('stall-list');
   const chipsEl = document.getElementById('category-chips');
   const countEl = document.getElementById('open-count');
+  const searchEl = document.getElementById('stall-search');
   let stalls = [];
   let category = '';
+  let query = '';          // lower-case text typed in the search bar
+  let openCountText = '';  // "3 stalls open now", kept while the search box is in use
 
   function stallCard(s) {
     const photo = s.photo_url
@@ -138,11 +141,29 @@
       : `<div class="stall-card disabled" aria-disabled="true">${inner}</div>`;
   }
 
+  // Search matches the stall name, its category and its description, so "coffee"
+  // finds Kape Kanto. Searching inside each stall's menu would need a new endpoint.
+  function matchesQuery(s) {
+    if (!query) return true;
+    return [s.name, s.category, s.description].some(v => String(v || '').toLowerCase().includes(query));
+  }
+
+  function emptyMessage() {
+    if (query) {
+      return 'No stall matches \u201c' + escapeHtml(searchEl.value.trim()) + '\u201d'
+        + (category ? ' in ' + escapeHtml(category) : '') + '.';
+    }
+    return 'No stalls in this category yet.';
+  }
+
   function renderList() {
-    const shown = category ? stalls.filter(s => s.category === category) : stalls;
+    const shown = stalls.filter(s => (!category || s.category === category) && matchesQuery(s));
+    countEl.textContent = query
+      ? shown.length + (shown.length === 1 ? ' match' : ' matches')
+      : openCountText;
     listEl.innerHTML = shown.length
       ? shown.map(stallCard).join('')
-      : '<p class="load-msg">No stalls in this category yet.</p>';
+      : `<p class="load-msg">${emptyMessage()}</p>`;
   }
 
   function renderChips(categories) {
@@ -163,11 +184,16 @@
     renderList();
   });
 
+  searchEl.addEventListener('input', () => {
+    query = searchEl.value.trim().toLowerCase();
+    renderList();
+  });
+
   Api.get('/stalls')
     .then(res => {
       stalls = res.stalls;
       const n = res.open_count;
-      countEl.textContent = n
+      openCountText = n
         ? n + (n === 1 ? ' stall' : ' stalls') + ' open now'
         : 'No stalls open right now · pre-order for later';
       renderChips(res.categories);
