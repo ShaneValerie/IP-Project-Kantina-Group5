@@ -152,6 +152,8 @@ button, input, textarea{ font-family:inherit; }
 .search-bar input:focus{ outline:none; }
 .search-bar:focus-within{ border-color:var(--green); }
 .dish-list{ display:flex; flex-direction:column; gap:10px; }
+/* Announced by screen readers, never shown. */
+.sr-only{ position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 
 .chip-row{ display:flex; gap:8px; margin-top:14px; overflow-x:auto; padding-bottom:2px; }
 .chip{
