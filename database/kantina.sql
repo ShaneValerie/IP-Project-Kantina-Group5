@@ -314,7 +314,7 @@ INSERT INTO users (id, role, student_id, account, email, name, stall_id, passwor
 -- Stalls and their menus (the item master: content, price, stock, reorder level)
 INSERT INTO stalls (id, name, category, description, photo_path, counter_label, prep_minutes, opens_at, closes_at, temporarily_closed, closed_note, sort_order, updated_at) VALUES
 ('burp',        'Burp',        'Rice meals',    'Sisig, katsudon and every silog, plus iced coffee and Milo to wash it down.', 'stalls/burp.jpg',        'Counter 2', 10, '07:00:00', '18:00:00', 0, NULL, 1, NOW()),
-('burgeran',    'Burgeran',    'Burgers',       'Burgers off the griddle with hot fries and cold sodas.',                      NULL,                     'Counter 1',  5, '07:00:00', '19:00:00', 0, NULL, 2, NOW()),
+('burgeran',    'Burgeran',    'Burgers',       'Burgers off the griddle with hot fries and cold sodas.',                      'stalls/burgeran.jpg',    'Counter 1',  5, '07:00:00', '19:00:00', 0, NULL, 2, NOW()),
 ('pabugnaone',  'Pabugnaone',  'Filipino food', 'Home-style Filipino ulam and pancit, cooked fresh each day.',                 'stalls/pabugnaone.jpg',  'Counter 3', 12, '14:00:00', '19:00:00', 0, NULL, 3, NOW()),
 ('sinugbox',    'Sinugbox',    'Grilled',       'Charcoal-grilled lechon and longganisa, siomai and sodas.',                   'stalls/sinugbox.jpg',    'Counter 4', 15, '13:00:00', '19:00:00', 0, NULL, 4, NOW());
 
