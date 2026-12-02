@@ -43,6 +43,20 @@ final class Orders
     }
 
     // ===================================================================== slots
+    /** How many days past today food can be ordered for. 0 = today only. */
+    private static function daysAhead(): int
+    {
+        return max(0, (int) Config::get('pickup.days_ahead', 0));
+    }
+
+    private static function dayRangeMessage(): string
+    {
+        $n = self::daysAhead();
+        return $n === 0
+            ? 'Food can only be ordered for today.'
+            : 'Pickup can be today or the next ' . $n . ' day(s).';
+    }
+
     public static function pickupSlots(Request $req): array
     {
         $ids = array_values(array_filter(array_map('trim', explode(',', (string) ($req->query['stalls'] ?? '')))));
@@ -54,19 +68,23 @@ final class Orders
             $qty[$id] = max(1, min(600, $qtyList[$i] ?? 1));
         }
         $days = [];
-        for ($i = 0; $i < 3; $i++) {
+        for ($i = 0; $i <= self::daysAhead(); $i++) {
             $d = date('Y-m-d', strtotime("+$i day"));
             $days[] = ['date' => $d, 'label' => Support::dayLabel($d)];
         }
         $date = $req->query['date'] ?? null;
         if ($date !== null && !in_array($date, array_column($days, 'date'), true)) {
-            throw new HttpError(422, 'validation_error', 'Pickup can be today or the next 2 days.', ['date' => 'Out of range.']);
+            throw new HttpError(422, 'validation_error', self::dayRangeMessage(), ['date' => 'Out of range.']);
         }
         if ($date === null) {
-            // Today if anything is left, otherwise tomorrow.
+            // Today if anything is left, otherwise the next day that has room.
+            // With days_ahead = 0 there is no next day: today is the answer either way.
             $date = $days[0]['date'];
-            if (!self::anyAvailable(self::slotsFor($date, $stalls, $qty))) {
-                $date = $days[1]['date'];
+            foreach ($days as $day) {
+                if (self::anyAvailable(self::slotsFor($day['date'], $stalls, $qty))) {
+                    $date = $day['date'];
+                    break;
+                }
             }
         }
         return [
@@ -184,8 +202,8 @@ final class Orders
             throw new HttpError(422, 'validation_error', 'Your tray needs between 1 and 30 items.', ['items' => 'Invalid size.']);
         }
         $date = $d['pickup_date'] ?? date('Y-m-d');
-        if ($date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+2 days'))) {
-            throw new HttpError(422, 'validation_error', 'Pickup can be today or the next 2 days.', ['pickup_date' => 'Out of range.']);
+        if ($date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+' . self::daysAhead() . ' days'))) {
+            throw new HttpError(422, 'validation_error', self::dayRangeMessage(), ['pickup_date' => 'Out of range.']);
         }
 
         // ---- validate every line against the catalog (never trust prices from the browser)

@@ -24,6 +24,7 @@ return [
     'service_fee' => 5,
     'pickup' => [
         'slot_minutes' => 15,
+        'days_ahead' => 0,                  // 0 = pickup today only; 1 would add tomorrow
         'lead_minutes' => 10,               // earliest pickup = now + 10 minutes
         'capacity_items_per_stall' => 20,   // food items a stall can cook per 15-minute slot (a bigger order gets an empty slot)
         'unclaimed_after_minutes' => 30,    // a Ready order can be closed as "not picked up" this long after its pickup time

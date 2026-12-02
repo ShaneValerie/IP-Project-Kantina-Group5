@@ -238,6 +238,11 @@ foreach ($slots['periods'] ?? [] as $p) {
         if ($sl['available']) { $slot = $sl['time']; break 2; }
     }
 }
+if ($slot === null) {
+    skipped('Ordering and everything after it: no pickup slot left today, and food is same-day only. '
+        . 'Re-run during canteen hours (07:00-19:00).');
+    goto theEnd;
+}
 check('a pickup slot is available', $slot !== null, 'no free slot found');
 $date = $slots['date'] ?? date('Y-m-d');
 [$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => $sku, 'qty' => 1]], 'pickup_date' => $date, 'pickup_time' => $slot, 'payment_method' => 'gcash'], bearer($student));
@@ -425,7 +430,7 @@ http('POST', "$K/seller/refunds/" . ($gc['orders'][0]['id'] ?? 0), ['note' => 's
 // ------------------------------------------------------------------ kitchen capacity (items, not orders)
 section('Pickup slots count food items');
 $capItems = [['sku' => 'BG-BURGER', 'qty' => 20], ['sku' => 'BG-CHEESEBURGER', 'qty' => 5]];   // 25 drinks: more than the 20-item limit
-$tomorrowCap = date('Y-m-d', strtotime('+1 day'));
+$capDay = date('Y-m-d');   // food is same-day only (#103 follow-up)
 $restocked = [];   // sku => stock before the test
 foreach ($capItems as $ci) {
     $have = (int) stockOf($ci['sku']);
@@ -434,16 +439,16 @@ foreach ($capItems as $ci) {
         $restocked[$ci['sku']] = $have;
     }
 }
-// An empty slot tomorrow: with qty above the limit, only empty slots come back available.
-[, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=21&date=$tomorrowCap");
+// An empty slot later today: with qty above the limit, only empty slots come back available.
+[, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=21&date=$capDay");
 $capSlot = null;
 foreach ($b['periods'] ?? [] as $per) {
     foreach ($per['slots'] as $sl) {
         if ($sl['available']) $capSlot = $sl['time'];   // the last empty one of the day
     }
 }
-$slotFree = function (string $time, int $qty) use ($K, $tomorrowCap): ?bool {
-    [, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=$qty&date=$tomorrowCap");
+$slotFree = function (string $time, int $qty) use ($K, $capDay): ?bool {
+    [, $b] = http('GET', "$K/pickup-slots?stalls=burgeran&qty=$qty&date=$capDay");
     foreach ($b['periods'] ?? [] as $per) {
         foreach ($per['slots'] as $sl) {
             if ($sl['time'] === $time) return $sl['available'];
@@ -451,16 +456,20 @@ $slotFree = function (string $time, int $qty) use ($K, $tomorrowCap): ?bool {
     }
     return null;
 };
-$capSlot = $capSlot ?? '18:45';
+if ($capSlot === null) {
+    skipped('Pickup slot capacity: no empty slot left today for a 25-item order.');
+    goto afterCapacity;
+}
 check('an empty slot takes an order bigger than the limit (25 drinks)', $slotFree($capSlot, 25) === true, "$capSlot " . json_encode($slotFree($capSlot, 25)));
-[$s, $b] = http('POST', "$K/orders", ['items' => $capItems, 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student2));
+[$s, $b] = http('POST', "$K/orders", ['items' => $capItems, 'pickup_date' => $capDay, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student2));
 $big = $b['checkout']['orders'][0]['ref'] ?? null;
 check('25 drinks ordered for one slot', $s === 201 && $big, json_encode($b['error'] ?? "HTTP $s"));
 check('that slot is now full, even for 1 more item', $slotFree($capSlot, 1) === false, json_encode($slotFree($capSlot, 1)));
-[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $tomorrowCap, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student));
+[$s, $b] = http('POST', "$K/orders", ['items' => [['sku' => 'BG-BURGER', 'qty' => 1]], 'pickup_date' => $capDay, 'pickup_time' => $capSlot, 'payment_method' => 'counter'], bearer($student));
 check('ordering into it is refused (409 slot_full)', $s === 409 && ($b['error']['code'] ?? '') === 'slot_full', ($b['error']['code'] ?? '') . " HTTP $s");
 http('POST', "$K/orders/$big/cancel", null, bearer($student2));
 check('after cancelling, the slot is free again', $slotFree($capSlot, 1) === true);
+afterCapacity:
 foreach ($restocked as $rs => $was) {   // put the stock back the way it was
     setStock($rs, $was, $staff2);
 }
@@ -685,5 +694,6 @@ admin('logout.php');
 [$s, , $url] = admin('customers.php');
 check('after signing out, the admin pages need signing in again', str_ends_with(parse_url($url, PHP_URL_PATH) ?? '', '/login.php'), $url);
 
+theEnd:
 echo "\n" . ($failed ? "\033[31m$failed failed\033[0m, " : '') . "\033[32m$passed passed\033[0m\n";
 exit($failed ? 1 : 0);
