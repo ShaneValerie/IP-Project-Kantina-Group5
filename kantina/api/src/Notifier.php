@@ -84,13 +84,14 @@ final class Notifier
         if (!$u || !$u['email']) {
             return;
         }
-        $when = Support::dayLabel($r['res_date']) . ', ' . date('F j', strtotime($r['res_date'])) . ' · ' . hm($r['start_time']) . ' – ' . hm($r['end_time']);
+        // 12-hour times like the app ("1 PM – 1:45 PM"), #121
+        $when = Support::dayLabel($r['res_date']) . ', ' . date('F j', strtotime($r['res_date'])) . ' · ' . Support::clockAmPm($r['start_time']) . ' – ' . Support::clockAmPm($r['end_time']);
         $hold = Support::addMinutes(hm($r['start_time']), (int) Config::get('reservations.grace_minutes', 10));
         $html = '<p>Hi ' . self::e(explode(' ', $u['name'])[0]) . ', your table is booked.</p>'
             . '<p><strong>Table:</strong> ' . self::e($r['table_code']) . '<br><strong>When:</strong> ' . self::e($when)
             . '<br><strong>Party:</strong> ' . (int) $r['party_size'] . '<br><strong>Where:</strong> Lawrence Bunzel Canteen</p>'
             . '<p style="color:#5D6E64;font-size:13px">Check in from the Kantina app when you arrive. Tables are released if nobody checks in by ' . self::e($hold) . '. Reference ' . self::e($r['ref']) . '.</p>';
-        self::send((int) $u['id'], 'reservation_confirmed', $u['email'], $u['name'], 'Table ' . $r['table_code'] . ' reserved · ' . Support::dayLabel($r['res_date']) . ' ' . hm($r['start_time']), self::layout('Table reserved', $html));
+        self::send((int) $u['id'], 'reservation_confirmed', $u['email'], $u['name'], 'Table ' . $r['table_code'] . ' reserved · ' . Support::dayLabel($r['res_date']) . ' ' . Support::clockAmPm($r['start_time']), self::layout('Table reserved', $html));
     }
 
     /** Sent about 30 minutes before the table time (see Reservations::sendReminders). */
@@ -103,7 +104,7 @@ final class Notifier
         $start = hm($r['start_time']);
         $hold = Support::addMinutes($start, (int) Config::get('reservations.grace_minutes', 10));
         $html = '<p>Hi ' . self::e(explode(' ', $u['name'])[0]) . ', your table is coming up.</p>'
-            . '<p><strong>Table:</strong> ' . self::e($r['table_code']) . '<br><strong>When:</strong> ' . self::e(Support::dayLabel($r['res_date']) . ' · ' . $start . ' – ' . hm($r['end_time']))
+            . '<p><strong>Table:</strong> ' . self::e($r['table_code']) . '<br><strong>When:</strong> ' . self::e(Support::dayLabel($r['res_date']) . ' · ' . Support::clockAmPm($start) . ' – ' . Support::clockAmPm($r['end_time']))
             . '<br><strong>Where:</strong> Lawrence Bunzel Canteen</p>'
             . '<p>Check in from the Kantina app when you get there. We hold the table until <strong>' . self::e(Support::clockAmPm($hold)) . '</strong>, then it is released for other students.</p>'
             . '<p style="color:#5D6E64;font-size:13px">Can\'t make it? Cancel it in the app so someone else can use it. Reference ' . self::e($r['ref']) . '.</p>';
