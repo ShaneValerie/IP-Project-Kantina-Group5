@@ -54,8 +54,9 @@ function renderPickupSlots(data) {
   const prefs = Cart.prefs();
   const all = data.periods.flatMap(p => p.slots);
   // keep the student's earlier choice if it's still free, otherwise the first free slot
-  const keep = prefs.pickup_date === data.date && all.find(s => s.time === prefs.pickup_time && s.available);
-  const chosen = keep ? keep.time : (all.find(s => s.available) || {}).time;
+  const usable = s => s.available && slotAllowed(s.time, data.date);
+  const keep = prefs.pickup_date === data.date && all.find(s => s.time === prefs.pickup_time && usable(s));
+  const chosen = keep ? keep.time : (all.find(usable) || {}).time;
   const openPeriod = Math.max(0, data.periods.findIndex(p => p.slots.some(s => s.time === chosen)));
   const days = (data.days || []).map(d =>
     `<button class="chip${d.date === data.date ? ' active' : ''}" type="button" data-date="${escapeHtml(d.date)}" aria-pressed="${d.date === data.date}">${escapeHtml(d.label)}</button>`
@@ -69,7 +70,7 @@ function renderPickupSlots(data) {
       ${data.periods.map((p, i) => `
         <div class="pickup-panel" data-period="${i}"${i !== openPeriod ? ' hidden' : ''}>
           <div class="slot-grid pickup-grid" role="group">
-            ${p.slots.map(s => s.available
+            ${p.slots.map(s => usable(s)
               ? `<button class="slot" type="button" data-time="${escapeHtml(s.time)}" aria-pressed="${s.time === chosen}">${escapeHtml(s.label)}</button>`
               : `<button class="slot" type="button" disabled>${escapeHtml(s.label)}</button>`
             ).join('')}
@@ -78,7 +79,12 @@ function renderPickupSlots(data) {
       `).join('')}
     </div>`;
   if (chosen) Cart.setPrefs({ pickup_date: data.date, pickup_time: chosen });
-  if (!chosen) showToast('No pickup times left for ' + (data.date_label || 'this day') + '. Try another day.');
+  renderSlotNote(data);
+  if (!chosen) {
+    showToast(tableWindow && tableWindow.date !== data.date
+      ? 'Your table is on another day. Pick that day, or remove the table.'
+      : 'No pickup times left for ' + (data.date_label || 'this day') + '. Try another day.');
+  }
   container.querySelectorAll('.pickup-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       container.querySelectorAll('.pickup-tab').forEach(t => t.setAttribute('aria-selected', 'false'));
@@ -89,6 +95,20 @@ function renderPickupSlots(data) {
   container.querySelectorAll('.pickup-days .chip').forEach(chip => {
     chip.addEventListener('click', () => loadPickupSlots(chip.dataset.date));
   });
+}
+
+// Says why a slot is greyed out: kitchen capacity, or the table's pickup window.
+function renderSlotNote(data) {
+  const note = document.getElementById('slot-note');
+  if (!note) return;
+  if (!tableWindow) {
+    note.textContent = 'Greyed slots are at kitchen capacity';
+  } else if (tableWindow.date !== data.date) {
+    note.textContent = 'Table ' + tableWindow.table + ' is on another day \u2014 pick that day, or remove the table.';
+  } else {
+    note.textContent = 'Food for table ' + tableWindow.table + ' is collected between '
+      + Fmt.ampm(tableWindow.from) + ' and ' + Fmt.ampm(tableWindow.to) + '. Other slots are greyed out.';
+  }
 }
 
 let slotRequest = 0;
@@ -129,6 +149,16 @@ let shownTotal = null;                  // the total and tray the student is loo
 let shownTray = null;
 let shownStalls = null;
 let tableLabel = 'takeout';              // 'takeout' or 'table T-12', shown next to the item count
+// When a table is attached, food must be collected inside its pickup window, and the
+// API refuses anything else (409 reservation_mismatch). Keep the window here so the
+// slot grid can grey out the times that would be refused.
+let tableWindow = null;  // { date, from, to, table } or null for takeout
+
+function slotAllowed(time, date) {
+  if (!tableWindow) return true;
+  if (tableWindow.date !== date) return false;
+  return time >= tableWindow.from && time <= tableWindow.to;
+}
 
 function updatePayButton() {
   const payBtn = document.getElementById('pay-btn');
@@ -266,21 +296,51 @@ function renderCheckoutInfo() {
   loadPickupSlots(Cart.prefs().pickup_date);
 
   // Table: the reservation saved from reserve.html?from=checkout, otherwise takeout
-  const ref = Cart.prefs().reservation_ref;
+  const removeBtn = document.getElementById('table-remove');
+  const changeBtn = document.getElementById('table-change');
   const takeout = () => {
     setText('table-name', 'Takeout · no table');
     setText('table-detail', 'Reserve a table if you’re eating here');
     tableLabel = 'takeout';
+    tableWindow = null;
+    if (removeBtn) removeBtn.hidden = true;
+    if (changeBtn) changeBtn.textContent = 'Reserve';
     renderCheckoutSummary();
   };
+
+  if (changeBtn) {
+    changeBtn.addEventListener('click', () => { location.href = 'reserve.html?from=checkout'; });
+  }
+  // Dropping the table turns the order into takeout, which frees up every pickup
+  // slot again. The booking itself is untouched: it stays in My reservations.
+  if (removeBtn) {
+    removeBtn.addEventListener('click', () => {
+      Cart.setPrefs({ reservation_ref: null });
+      takeout();
+      loadPickupSlots(Cart.prefs().pickup_date);
+      showToast('Table removed — ordering for takeout. The booking is still in My reservations.');
+    });
+  }
+
+  const ref = Cart.prefs().reservation_ref;
   if (!ref) { takeout(); return; }
   Api.get('/reservations/' + encodeURIComponent(ref))
     .then(res => {
       const r = res.reservation;
       if (!['booked', 'checked_in'].includes(r.status)) { Cart.setPrefs({ reservation_ref: null }); takeout(); return; }
       setText('table-name', 'Table ' + r.table);
-      setText('table-detail', r.day_label + ' ' + r.window + ' · ' + r.party_size + (r.party_size === 1 ? ' person' : ' people'));
+      const w = r.pickup_window;
+      setText('table-detail', r.day_label + ' ' + r.window + ' · ' + r.party_size + (r.party_size === 1 ? ' person' : ' people')
+        + (w ? ' · collect ' + Fmt.ampm(w.from) + '–' + Fmt.ampm(w.to) : ''));
       tableLabel = 'table ' + r.table;
+      if (removeBtn) removeBtn.hidden = false;
+      if (changeBtn) changeBtn.textContent = 'Change';
+      // Now that the window is known, redraw the slots so the ones the API would
+      // refuse are greyed out instead of failing when Pay is pressed.
+      if (w) {
+        tableWindow = { date: r.date, from: w.from, to: w.to, table: r.table };
+        if (checkoutSlots) renderPickupSlots(checkoutSlots);
+      }
       renderCheckoutSummary();
     })
     .catch(err => {
@@ -288,6 +348,7 @@ function renderCheckoutInfo() {
       // couldn't load it, but it's still booked: keep it, it goes with the order
       setText('table-name', 'Your reserved table');
       setText('table-detail', 'Couldn’t load the details (' + ref + ')');
+      if (removeBtn) removeBtn.hidden = false;
     });
 }
 
