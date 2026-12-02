@@ -103,7 +103,7 @@ function attempt(callable $fn, string $success): void
     }
 }
 
-/** ['lolas-silog' => "Lola's Silog", …] */
+/** ['burp' => "Burp", …] */
 function stall_names(): array
 {
     $names = [];

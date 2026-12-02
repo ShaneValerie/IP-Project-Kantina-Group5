@@ -85,7 +85,7 @@ The canteen admin signs in at `kantina/admin/` with a Kantina account whose role
 
 **Errors** always look like this (HTTP status 4xx/5xx):
 ```json
-{ "error": { "code": "sold_out", "message": "Bangsilog is sold out today.", "fields": { "sku": "LS-BANGSILOG" } } }
+{ "error": { "code": "sold_out", "message": "Bangsilog is sold out today.", "fields": { "sku": "BP-BANGSILOG" } } }
 ```
 `message` is written for the user, so show it in a toast. Common statuses: `401` not signed in, `403` wrong role, `404` not found, `409` conflict (sold out, slot full, table taken, wrong order step), `422` invalid input (`fields` says which), `429` too many wrong passwords, `502` an external API (Google, goQR.me) is not responding.
 
@@ -109,8 +109,8 @@ Wrong password → `401 invalid_credentials`. Five wrong tries → `429 too_many
 ```json
 { "account": "stall-01", "password": "kantina123" }
 // 200
-{ "token": "…", "user": { "id": 4, "role": "staff", "name": "Lola's Silog staff", "account": "stall-01",
-                           "stall": { "id": "lolas-silog", "name": "Lola's Silog" } } }
+{ "token": "…", "user": { "id": 4, "role": "staff", "name": "Burp staff", "account": "stall-01",
+                           "stall": { "id": "burp", "name": "Burp" } } }
 ```
 
 ### `POST /auth/register`
@@ -148,8 +148,8 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 ### `GET /stalls?category=Drinks`
 ```json
 { "stalls": [
-    { "id": "lolas-silog", "name": "Lola's Silog", "category": "Rice meals", "description": "…",
-      "photo_url": "http://…/kantina/assets/img/stalls/lolas-silog.jpg", "counter": "Counter 2", "prep_minutes": 10,
+    { "id": "burp", "name": "Burp", "category": "Rice meals", "description": "…",
+      "photo_url": "http://…/kantina/assets/img/stalls/burp.jpg", "counter": "Counter 2", "prep_minutes": 10,
       "opens_at": "07:00", "closes_at": "18:00",
       "is_open": true, "accepts_orders": true, "temporarily_closed": false, "status_text": "Open" } ],
   "open_count": 2,
@@ -164,12 +164,12 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 { "stall": { …Stall… },
   "sections": [
     { "name": "Silog", "items": [
-        { "sku": "LS-TAPSILOG", "name": "Tapsilog", "description": "Marinated beef tapa, …", "type": "menu", "section": "Silog",
+        { "sku": "BP-TAPSILOG", "name": "Tapsilog", "description": "Marinated beef tapa, …", "type": "menu", "section": "Silog",
           "price": 85, "photo_url": "http://…/kantina/assets/img/food/tapsilog.jpg",
           "available": true, "sold_out": false, "stock": 23, "low_stock": false },
-        { "sku": "LS-BANGSILOG", "name": "Bangsilog", "price": 90, "available": false, "sold_out": true, … } ] },
+        { "sku": "BP-BANGSILOG", "name": "Bangsilog", "price": 90, "available": false, "sold_out": true, … } ] },
     { "name": "Ulam", "items": [ … ] },
-    { "name": "Add-ons", "items": [ { "sku": "LS-ADD-RICE", "name": "Extra rice", "price": 15, "stock": null, … } ] } ] }
+    { "name": "Add-ons", "items": [ { "sku": "BP-ADD-RICE", "name": "Extra rice", "price": 15, "stock": null, … } ] } ] }
 ```
 `photo_url` can be `null`, so show a placeholder. `stock` is `null` for made-to-order items.
 
@@ -177,22 +177,22 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 Searches the **name and description** of every published dish, in every published stall. Used by the home page search bar.
 ```json
 { "query": "tapsilog",
-  "items": [ { …MenuItem…, "stall": { "id": "lolas-silog", "name": "Lola's Silog" } } ] }
+  "items": [ { …MenuItem…, "stall": { "id": "burp", "name": "Burp" } } ] }
 ```
 Fewer than 2 characters returns an empty list rather than an error. Add-ons are never returned, and at most 20 dishes come back, sorted by name.
 
 ### `GET /menu-items/{sku}`
 ```json
-{ "item": { …MenuItem…, "stall": { "id": "lolas-silog", "name": "Lola's Silog", "accepts_orders": true, "is_open": true } },
-  "addons": [ { "sku": "LS-ADD-RICE", "name": "Extra rice", "price": 15, "available": true },
-              { "sku": "LS-ADD-EGG",  "name": "Fried egg",  "price": 12, "available": true } ] }
+{ "item": { …MenuItem…, "stall": { "id": "burp", "name": "Burp", "accepts_orders": true, "is_open": true } },
+  "addons": [ { "sku": "BP-ADD-RICE", "name": "Extra rice", "price": 15, "available": true },
+              { "sku": "BP-ADD-EGG",  "name": "Fried egg",  "price": 12, "available": true } ] }
 ```
 
 ---
 
 ## Ordering
 
-### `GET /pickup-slots?date=2026-11-28&stalls=lolas-silog,kape-kanto&qty=3,1`
+### `GET /pickup-slots?date=2026-11-28&stalls=burp,burgeran&qty=3,1`
 `date` is optional: without it you get today, or tomorrow if today is over. `stalls` = the stalls in the tray (from `Cart.stallIds()`), so slots outside their hours or already full come back unavailable.
 `qty` is optional: how many items the tray has for each stall, in the same order as `stalls` (default 1 each). The kitchen capacity is counted in **food items**: each stall cooks up to **20 items per 15-minute slot** (`pickup.capacity_items_per_stall`). A slot is unavailable when the items already ordered for it plus this tray's would go over that. A bigger order still fits in an empty slot, so it gets that slot to itself. Send `qty` so a big tray only sees the times that can take it; otherwise `POST /orders` may answer `409 slot_full`.
 ```json
@@ -207,8 +207,8 @@ Fewer than 2 characters returns an empty list rather than an error. Add-ons are 
 ### `POST /orders`
 ```json
 // request (Cart.orderItems() builds "items")
-{ "items": [ { "sku": "LS-TAPSILOG", "qty": 1, "addons": ["LS-ADD-RICE"], "note": "no onions" },
-             { "sku": "KK-ICED-COFFEE", "qty": 1 } ],
+{ "items": [ { "sku": "BP-TAPSILOG", "qty": 1, "addons": ["BP-ADD-RICE"], "note": "no onions" },
+             { "sku": "BG-BURGER", "qty": 1 } ],
   "pickup_date": "2026-11-28", "pickup_time": "12:00",
   "payment_method": "gcash",                 // or "counter"
   "reservation_ref": "RSV-1042" }            // optional, dine-in table
@@ -229,12 +229,12 @@ GCash orders stay `pending` until `POST /payments/{ref}/confirm`. **Counter orde
   "subtotal": 160, "service_fee": 5, "total": 165,
   "pickup_date": "2026-11-28", "pickup_time": "12:00", "pickup_label": "Today · 12:00",
   "table": { "code": "T-12", "ref": "RSV-1042", "window": "12:00 – 12:45" },     // or null
-  "orders": [ { "ref": "KTN-90214", "id": 90214, "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
+  "orders": [ { "ref": "KTN-90214", "id": 90214, "stall": { "id": "burp", "name": "Burp" },
                 "counter": "Counter 2", "status": "pending", "status_label": "Awaiting payment", "subtotal": 100, "cancel_reason": null,
                 "refund_due": false, "refund": null },
-              { "ref": "KTN-90215", "stall": { "id": "kape-kanto", "name": "Kape Kanto" }, … } ],
-  "items": [ { "sku": "LS-TAPSILOG", "name": "Tapsilog", "qty": 1, "unit_price": 85,
-               "addons": [ { "name": "Extra rice", "price": 15 } ], "note": "no onions", "line_total": 100, "stall_name": "Lola's Silog" }, … ] }
+              { "ref": "KTN-90215", "stall": { "id": "burgeran", "name": "Burgeran" }, … } ],
+  "items": [ { "sku": "BP-TAPSILOG", "name": "Tapsilog", "qty": 1, "unit_price": 85,
+               "addons": [ { "name": "Extra rice", "price": 15 } ], "note": "no onions", "line_total": 100, "stall_name": "Burp" }, … ] }
 ```
 
 ### `POST /payments/{checkoutRef}/confirm`
@@ -250,7 +250,7 @@ Errors:
 ### `GET /orders?status=active` (or `history`)
 ```json
 { "orders": [
-  { "ref": "KTN-90214", "id": 90214, "checkout_ref": "CHK-10023", "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
+  { "ref": "KTN-90214", "id": 90214, "checkout_ref": "CHK-10023", "stall": { "id": "burp", "name": "Burp" },
     "status": "preparing", "status_label": "Preparing", "progress": { "step": 3, "total": 5 },
     "pickup_date": "2026-11-28", "pickup_day": "Today", "pickup_time": "12:00", "table": "T-12",
     "total": 100, "items_count": 1, "items_text": "1× Tapsilog", "payment_method": "gcash",
@@ -268,7 +268,7 @@ Counter orders have `pay_at_pickup: true` until they are paid, and their `progre
 ```json
 "refund_due": true,
 "refund": { "status": "due", "amount": 105, "refunded_at": null, "note": null,
-            "text": "₱105 to be refunded by Lola's Silog" }
+            "text": "₱105 to be refunded by Burp" }
 // after the stall marks it (POST /seller/refunds/{id}):
 "refund": { "status": "refunded", "amount": 105, "refunded_at": "2026-11-28T13:10:00+08:00", "note": "GCash ref 1234",
             "text": "₱105 refunded on Nov 28, 1:10 PM" }
@@ -287,7 +287,7 @@ Order summary plus:
   "timeline": [
     { "key": "placed",    "title": "Order placed",      "at": "11:04 AM", "sub": "11:04 AM",                 "done": true,  "current": false },
     { "key": "paid",      "title": "Payment confirmed", "at": "11:04 AM", "sub": "11:04 AM · GCash",         "done": true,  "current": false },
-    { "key": "preparing", "title": "Preparing",         "at": "11:06 AM", "sub": "11:06 AM · Lola's Silog",  "done": true,  "current": true },
+    { "key": "preparing", "title": "Preparing",         "at": "11:06 AM", "sub": "11:06 AM · Burp",  "done": true,  "current": true },
     { "key": "ready",     "title": "Ready for pickup",  "at": null,       "sub": null,                       "done": false, "current": false },
     { "key": "completed", "title": "Completed",         "at": null,       "sub": null,                       "done": false, "current": false } ] }
 ```
@@ -381,7 +381,7 @@ Errors: `422 validation_error` (e.g. someone else's `order_ref`).
 
 **Feedback**
 ```json
-{ "id": 7, "ticket_no": "TCK-0007", "order_ref": "KTN-90214", "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
+{ "id": 7, "ticket_no": "TCK-0007", "order_ref": "KTN-90214", "stall": { "id": "burp", "name": "Burp" },
   "category": "order_issue", "category_label": "Problem with an order", "rating": 2, "message": "My rice was cold.",
   "status": "resolved", "status_label": "Answered",          // open = "Sent", in_progress = "Being looked at"
   "reply": "Sorry about that! …", "created_at": "…", "updated_at": "…" }
@@ -394,7 +394,7 @@ The canteen admin replies and changes the status on the admin pages; a ticket ca
 
 ### `GET /seller/orders`
 ```json
-{ "stall": { "id": "lolas-silog", "name": "Lola's Silog", "counter": "Counter 2" },
+{ "stall": { "id": "burp", "name": "Burp", "counter": "Counter 2" },
   "active_count": 6, "completed_today": 14,
   "orders": [
     { "id": 90214, "ref": "KTN-90214", "checkout_ref": "CHK-10016", "status": "preparing", "customer": "Ana R.",
@@ -424,12 +424,12 @@ Errors: wrong order of steps → `409 invalid_transition`; starting or accepting
 ### `GET /seller/menu`
 ```json
 { "stall": { … }, "items": [
-  { "sku": "LS-TAPSILOG", "name": "Tapsilog", "description": "…", "section": "Silog", "type": "menu",
+  { "sku": "BP-TAPSILOG", "name": "Tapsilog", "description": "…", "section": "Silog", "type": "menu",
     "price": 85, "stock": 23, "track_stock": true, "available": true, "sold_out": false, "published": true, "photo_url": "…" } ] }
 ```
 ### `POST /seller/menu`
 `{ "name": "Bistek with rice", "price": 95, "stock": 10, "available": true, "description": "…", "section": "Ulam" }` → `201 { "item": … }`.
-The SKU is generated from the stall and the name (e.g. `LS-BISTEK-WITH-RICE`), and the opening stock is recorded in the stock history.
+The SKU is generated from the stall and the name (e.g. `BP-BISTEK-WITH-RICE`), and the opening stock is recorded in the stock history.
 ### `PATCH /seller/menu/{sku}`
 Any of `{ "price": 99, "stock": 12, "available": false, "name": "…", "description": "…", "section": "…" }` → `{ "item": … }`.
 `stock` is the new count: the difference is recorded in the stock history as a count (`adjustment`). It is ignored for made-to-order items.
@@ -468,7 +468,7 @@ Numbers come from the sales ledger (ERP module, paid sales only), covering both 
 ### `GET /seller/stall`
 Always the signed-in staff member's **own** stall: there is no stall id in the URL, so one stall can't read or change another.
 ```json
-{ "stall": { "id": "lolas-silog", "name": "Lola's Silog", "description": "Classic Filipino silog plates…",
+{ "stall": { "id": "burp", "name": "Burp", "description": "Classic Filipino silog plates…",
              "opens_at": "07:00", "closes_at": "18:00", "prep_minutes": 10,
              "temporarily_closed": false, "closed_note": null,
              "is_open": true, "status_text": "Open", "updated_at": "2026-12-01T17:45:00+08:00" } }

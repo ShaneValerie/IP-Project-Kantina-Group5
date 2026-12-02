@@ -81,7 +81,7 @@ echo "✓ {$count} statements imported into `{$db}`\n";
 
 echo "\nDone. Demo logins (password for all: kantina123)\n";
 echo "  Student app ........ 21-0942\n";
-echo "  Store console ...... stall-01 (Lola's Silog) … stall-04 (Grill Station)\n";
+echo "  Store console ...... stall-01 (Burp) … stall-04 (Sinugbox)\n";
 echo "  Admin pages ........ admin  (ERP: stock, sales, reports · CRM: customers, feedback)\n";
 if ($port !== 3306 || $user !== 'root' || $pass !== '' || $db !== 'kantina') {
     echo "\nYour MySQL settings differ from the defaults — put them in kantina/config.local.php\n";

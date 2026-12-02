@@ -14,24 +14,24 @@ mt_srand(2026);
 const DAYS_BACK = 35;
 
 $prices = [
-    'LS-TAPSILOG' => ['Tapsilog', 85], 'LS-LONGSILOG' => ['Longsilog', 75], 'LS-BANGSILOG' => ['Bangsilog', 90],
-    'LS-TOCILOG' => ['Tocilog', 80], 'LS-ADOBO' => ['Chicken adobo with rice', 70], 'LS-SINIGANG' => ['Pork sinigang with rice', 85],
-    'LS-ADD-RICE' => ['Extra rice', 15], 'LS-ADD-EGG' => ['Fried egg', 12],
-    'KK-ICED-COFFEE' => ['Iced coffee', 60], 'KK-HOT-BREWED' => ['Hot brewed coffee', 45], 'KK-SPANISH' => ['Spanish latte', 85],
-    'KK-ENSAYMADA' => ['Ensaymada', 35], 'KK-BANANA' => ['Banana bread', 40], 'KK-ADD-SHOT' => ['Extra espresso shot', 20],
-    'KK-ADD-OAT' => ['Oat milk', 25],
-    'NB-CANTON' => ['Pancit canton', 55], 'NB-MAMI' => ['Beef mami', 75], 'NB-LOMI' => ['Lomi', 70],
-    'NB-ADD-EGG' => ['Boiled egg', 12], 'NB-ADD-SIOMAI' => ['Siomai (3 pcs)', 30],
-    'GS-PORK-BBQ' => ['Pork barbecue', 25], 'GS-ISAW' => ['Chicken isaw', 15], 'GS-LIEMPO' => ['Liempo with rice', 95],
-    'GS-INASAL' => ['Chicken inasal with rice', 99], 'GS-ADD-RICE' => ['Extra rice', 15],
+    'BP-SISIG' => ['Sisig', 95], 'BP-KATSUDON' => ['Katsudon', 110], 'BP-TAPSILOG' => ['Tapsilog', 85],
+    'BP-LONGSILOG' => ['Longsilog', 75], 'BP-BANGSILOG' => ['Bangsilog', 90], 'BP-TOCILOG' => ['Tocilog', 80],
+    'BP-ICED-COFFEE' => ['Iced coffee', 60], 'BP-MILO' => ['Milo', 40],
+    'BP-ADD-RICE' => ['Extra rice', 15], 'BP-ADD-EGG' => ['Fried egg', 12],
+    'BG-BURGER' => ['Burger', 55], 'BG-CHEESEBURGER' => ['Cheeseburger', 70], 'BG-FRIES' => ['Fries', 45],
+    'BG-SODA' => ['Soda', 30], 'BG-ADD-CHEESE' => ['Extra cheese', 15], 'BG-ADD-PATTY' => ['Extra patty', 35],
+    'PB-PANCIT' => ['Pancit', 55], 'PB-PINAKBET' => ['Pinakbet', 60], 'PB-MENUDO' => ['Menudo', 70],
+    'PB-BICOL' => ['Bicol express', 75], 'PB-ISDA' => ['Pritong isda', 65], 'PB-ADD-RICE' => ['Extra rice', 15],
+    'SB-LECHON' => ['Lechon', 120], 'SB-LONGGANISA' => ['Longganisa', 60], 'SB-SIOMAI' => ['Siomai (4 pcs)', 40],
+    'SB-SODA' => ['Soda', 30], 'SB-ADD-RICE' => ['Extra rice', 15],
 ];
 
 // stall => [orders per day min, max, open hour, close hour, [sku => weight], [addon skus], [sku => max qty]]
 $stalls = [
-    'lolas-silog'   => [22, 34, 7, 18, ['LS-TAPSILOG' => 30, 'LS-LONGSILOG' => 20, 'LS-BANGSILOG' => 10, 'LS-TOCILOG' => 14, 'LS-ADOBO' => 14, 'LS-SINIGANG' => 10], ['LS-ADD-RICE', 'LS-ADD-EGG'], 1],
-    'kape-kanto'    => [18, 30, 7, 19, ['KK-ICED-COFFEE' => 34, 'KK-HOT-BREWED' => 18, 'KK-SPANISH' => 20, 'KK-ENSAYMADA' => 16, 'KK-BANANA' => 12], ['KK-ADD-SHOT', 'KK-ADD-OAT'], 2],
-    'noodle-bar'    => [8, 16, 14, 19, ['NB-CANTON' => 30, 'NB-MAMI' => 40, 'NB-LOMI' => 30], ['NB-ADD-EGG', 'NB-ADD-SIOMAI'], 1],
-    'grill-station' => [8, 16, 13, 19, ['GS-PORK-BBQ' => 34, 'GS-ISAW' => 22, 'GS-LIEMPO' => 22, 'GS-INASAL' => 22], ['GS-ADD-RICE'], 4],
+    'burp'       => [22, 34, 7, 18, ['BP-TAPSILOG' => 24, 'BP-SISIG' => 20, 'BP-KATSUDON' => 14, 'BP-LONGSILOG' => 14, 'BP-TOCILOG' => 10, 'BP-BANGSILOG' => 6, 'BP-ICED-COFFEE' => 18, 'BP-MILO' => 12], ['BP-ADD-RICE', 'BP-ADD-EGG'], 1],
+    'burgeran'   => [18, 30, 7, 19, ['BG-BURGER' => 34, 'BG-CHEESEBURGER' => 24, 'BG-FRIES' => 22, 'BG-SODA' => 20], ['BG-ADD-CHEESE', 'BG-ADD-PATTY'], 2],
+    'pabugnaone' => [8, 16, 14, 19, ['PB-PANCIT' => 26, 'PB-MENUDO' => 22, 'PB-BICOL' => 18, 'PB-PINAKBET' => 16, 'PB-ISDA' => 18], ['PB-ADD-RICE'], 1],
+    'sinugbox'   => [8, 16, 13, 19, ['SB-LECHON' => 26, 'SB-LONGGANISA' => 26, 'SB-SIOMAI' => 28, 'SB-SODA' => 20], ['SB-ADD-RICE'], 4],
 ];
 
 // Canteen traffic by hour of day
@@ -94,11 +94,11 @@ for ($d = DAYS_BACK; $d >= 1; $d--) {
 
 // Two earlier online orders that also exist in the Kantina database (Ana's order history)
 $id++;
-$orders[] = [$id, 'kantina', 'KTN-90155', 'kape-kanto', 60, 5, '09:20:00'];
-$lines[] = [$id, 'KK-ICED-COFFEE', 'Iced coffee', 1, 60];
+$orders[] = [$id, 'kantina', 'KTN-90155', 'burgeran', 55, 5, '09:20:00'];
+$lines[] = [$id, 'BG-BURGER', 'Burger', 1, 55];
 $id++;
-$orders[] = [$id, 'kantina', 'KTN-90180', 'lolas-silog', 150, 2, '12:10:00'];
-$lines[] = [$id, 'LS-LONGSILOG', 'Longsilog', 2, 75];
+$orders[] = [$id, 'kantina', 'KTN-90180', 'burp', 150, 2, '12:10:00'];
+$lines[] = [$id, 'BP-LONGSILOG', 'Longsilog', 2, 75];
 
 $sql = "-- BEGIN GENERATED HISTORY (database/tools/build_history.php)\n";
 $sql .= "-- " . count($orders) . " past sales orders, " . count($lines) . " lines. Do not edit by hand.\n";
