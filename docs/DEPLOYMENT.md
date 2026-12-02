@@ -133,6 +133,7 @@ ls -la ~/kantina.dcism.org/       # should list .htaccess, config.local.php, adm
 
 1. **Health check**: `https://kantina.dcism.org/api/health` shows `"ok": true` and `"db": true`.
 2. **Secrets are hidden**: `https://kantina.dcism.org/config.local.php` and `https://kantina.dcism.org/admin/_init.php` must show **403 Forbidden**. If not, stop and check that `.htaccess` was copied.
+   **HTTPS only**: `http://kantina.dcism.org/signin.html` must redirect (301) to `https://kantina.dcism.org/signin.html` (`curl -sI http://kantina.dcism.org/api/health` shows `301` and a `Location: https://…` line). The rule is in `kantina/.htaccess` and `kantina/api/.htaccess` (#136), so both hidden files must be copied.
 3. **Admin pages**: `https://kantina.dcism.org/admin/`, sign in as `admin` with the password from **Step 5b** (`kantina123` must be refused). The dashboard shows revenue, low stock and tickets.
 4. **Automated test, from the server**. It signs in to the admin pages, so give it the new admin password (typed hidden, not in the command):
    ```bash

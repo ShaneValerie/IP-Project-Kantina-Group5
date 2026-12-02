@@ -1,5 +1,15 @@
 # Kantina — never serve configuration, SQL or docs files directly
 Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # #136 Send http:// to https:// (same path and query). Not on localhost, so XAMPP and
+  # dev.sh keep working over plain http. X-Forwarded-Proto covers a proxy that handles HTTPS.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
 <FilesMatch "^(config(\.local|\.sample)?\.php|_.*\.php|.*\.(sql|md|log))$">
   <IfModule mod_authz_core.c>
     Require all denied
