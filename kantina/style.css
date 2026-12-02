@@ -1306,6 +1306,15 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 }
 .topnav-signout:hover{ color:var(--green); border-color:var(--green); }
 .topnav-actions{ display:flex; align-items:center; gap:10px; }
+a[href="cart.html"]{ position:relative; }
+.cart-count{
+  position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 5px;
+  border-radius:999px; background:var(--green); color:var(--white);
+  font-size:11px; font-weight:700; line-height:18px; text-align:center; box-shadow:0 0 0 2px var(--white);
+}
+.cart-count[hidden]{ display:none; }
+/* On the green phone header the white ring would stand out; match the header. */
+.brand-actions .cart-count{ background:var(--yellow); color:var(--ink); box-shadow:0 0 0 2px var(--green); }
 .topnav-profile{
   display:inline-flex; align-items:center; gap:8px;
   padding:6px 14px 6px 6px; border-radius:999px;

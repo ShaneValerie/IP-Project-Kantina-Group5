@@ -28,11 +28,7 @@ const NAV_LINKS = [
       + `<svg class="topnav-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
       + `</a>`
       // Opens on hover, and on keyboard focus so it isn't mouse-only.
-      + `<div class="topnav-menu">`
-      + `<a href="profile.html">View profile</a>`
-      + `<a href="orders.html">My orders</a>`
-      + `<button type="button" data-signout>Sign out</button>`
-      + `</div>`;
+      + `<div class="topnav-menu"><button type="button" data-signout>Sign out</button></div>`;
     actions.appendChild(box);
     // Signing out empties the tray, so ask first when there is something in it.
     box.querySelector('[data-signout]').addEventListener('click', () => {
@@ -42,6 +38,27 @@ const NAV_LINKS = [
     });
   }
 })();
+
+// ── Cart badge ──
+// Every page has the cart icon but nothing showed what was in the tray.
+function renderCartCount() {
+  const n = typeof Cart === 'undefined' ? 0 : Cart.count();
+  document.querySelectorAll('a[href="cart.html"]').forEach(link => {
+    let dot = link.querySelector('.cart-count');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'cart-count';
+      link.appendChild(dot);
+    }
+    dot.textContent = n > 99 ? '99+' : String(n);
+    dot.hidden = n === 0;
+    link.setAttribute('aria-label', n ? `Cart, ${n} item${n === 1 ? '' : 's'}` : 'Cart');
+  });
+}
+renderCartCount();
+// Kept in step after the tray changes here, and when another tab changes it.
+window.addEventListener('cart:changed', renderCartCount);
+window.addEventListener('storage', (e) => { if (e.key === 'kantina.cart') renderCartCount(); });
 
 // ── Toast ──
 let toastTimer;
