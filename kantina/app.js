@@ -14,7 +14,51 @@ const NAV_LINKS = [
   nav.innerHTML = NAV_LINKS.map(l =>
     `<a href="${l.href}"${l.activeOn.includes(page) ? ' class="active"' : ''}>${l.label}</a>`
   ).join('');
+
+  // Who's signed in, top right, linking to Profile (Sign out lives on that page).
+  const actions = document.querySelector('.topnav-actions');
+  const user = typeof Auth !== 'undefined' && Auth.user();
+  if (actions && user && user.role === 'student') {
+    const box = document.createElement('div');
+    box.className = 'topnav-user';
+    box.innerHTML =
+      `<a class="topnav-profile${page === 'profile' ? ' active' : ''}" href="profile.html">`
+      + `<span class="topnav-avatar" aria-hidden="true">${escapeHtml(user.initials || '')}</span>`
+      + `<span>${escapeHtml(user.first_name || 'Profile')}</span>`
+      + `<svg class="topnav-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      + `</a>`
+      // Opens on hover, and on keyboard focus so it isn't mouse-only.
+      + `<div class="topnav-menu"><button type="button" data-signout>Sign out</button></div>`;
+    actions.appendChild(box);
+    // Signing out empties the tray, so ask first when there is something in it.
+    box.querySelector('[data-signout]').addEventListener('click', () => {
+      const n = Cart.count();
+      if (n && !confirm(`Sign out? The ${n} item${n === 1 ? '' : 's'} in your tray will be removed.`)) return;
+      Auth.logout();
+    });
+  }
 })();
+
+// ── Cart badge ──
+// Every page has the cart icon but nothing showed what was in the tray.
+function renderCartCount() {
+  const n = typeof Cart === 'undefined' ? 0 : Cart.count();
+  document.querySelectorAll('a[href="cart.html"]').forEach(link => {
+    let dot = link.querySelector('.cart-count');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'cart-count';
+      link.appendChild(dot);
+    }
+    dot.textContent = n > 99 ? '99+' : String(n);
+    dot.hidden = n === 0;
+    link.setAttribute('aria-label', n ? `Cart, ${n} item${n === 1 ? '' : 's'}` : 'Cart');
+  });
+}
+renderCartCount();
+// Kept in step after the tray changes here, and when another tab changes it.
+window.addEventListener('cart:changed', renderCartCount);
+window.addEventListener('storage', (e) => { if (e.key === 'kantina.cart') renderCartCount(); });
 
 // ── Toast ──
 let toastTimer;
@@ -437,6 +481,14 @@ function renderTrackedOrder(o) {
   const trackingQr = document.getElementById('tracking-qr');
   if (trackingQr) trackingQr.hidden = o.status === 'cancelled';
   if (window.Qr && o.status !== 'cancelled') Qr.show(trackingQr, o.ref, 'Pickup QR code for order ' + o.ref);
+  // The staff can type this if the scan fails.
+  const qrRef = document.getElementById('tracking-qr-ref');
+  if (qrRef) {
+    qrRef.textContent = o.ref;
+    qrRef.hidden = o.status === 'cancelled';
+  }
+  const pickupCard = document.querySelector('.pickup-card');
+  if (pickupCard) pickupCard.hidden = o.status === 'cancelled';
   const steps = document.getElementById('tracking-steps');
   const cancelled = o.status === 'cancelled';
   steps.setAttribute('aria-label', cancelled ? 'Order cancelled' : `Order progress: step ${o.progress.step} of ${o.progress.total}`);

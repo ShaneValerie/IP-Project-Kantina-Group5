@@ -847,11 +847,28 @@ button, input, textarea{ font-family:inherit; }
   display:flex; align-items:center; gap:14px;
   background:var(--green-tint); border-radius:var(--radius-md); padding:13px 15px;
 }
+/* Pickup card: the QR has to be big enough for a phone to read across a counter. */
+.pickup-card{
+  display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px;
+  background:var(--green-tint); border-radius:var(--radius-lg); padding:20px 18px 18px;
+}
+.pickup-card[hidden]{ display:none; }
 .qr-mini{
   width:52px; height:52px; flex-shrink:0; border:1.5px dashed var(--border);
   border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center;
   font-size:10px; color:var(--ink-soft); background:var(--white);
 }
+.pickup-card .qr-mini{
+  width:208px; height:208px; padding:12px; margin-bottom:12px;
+  border:1.5px solid var(--border); border-radius:var(--radius-md); background:var(--white);
+}
+.pickup-card .qr-title{ font-size:17px; font-weight:700; }
+.pickup-card .qr-sub{ font-size:12.5px; color:var(--ink-soft); }
+.pickup-card .qr-code{
+  margin-top:10px; padding:6px 12px; border-radius:999px; background:var(--white);
+  border:1px solid var(--border); font-size:13px; font-weight:700; letter-spacing:0.04em; color:var(--ink);
+}
+.pickup-card .qr-code[hidden]{ display:none; }
 .qr-row .qr-title{ font-size:15px; font-weight:700; }
 .qr-row .qr-sub{ font-size:12px; color:var(--ink-soft); margin-top:3px; }
 
@@ -868,7 +885,7 @@ button, input, textarea{ font-family:inherit; }
 .success-title{ font-size:21px; font-weight:700; letter-spacing:-.01em; margin-bottom:6px; }
 .success-sub{ font-size:13px; color:var(--ink-soft); margin-bottom:20px; }
 .qr-box{
-  width:150px; height:150px; margin:0 auto; border-radius:var(--radius-lg);
+  width:200px; height:200px; margin:0 auto; border-radius:var(--radius-lg);
   background:var(--page-bg); border:1.5px dashed var(--border);
   display:flex; align-items:center; justify-content:center; color:var(--ink-soft); font-size:13px;
 }
@@ -1306,6 +1323,47 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 }
 .topnav-signout:hover{ color:var(--green); border-color:var(--green); }
 .topnav-actions{ display:flex; align-items:center; gap:10px; }
+a[href="cart.html"]{ position:relative; }
+.cart-count{
+  position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 5px;
+  border-radius:999px; background:var(--green); color:var(--white);
+  font-size:11px; font-weight:700; line-height:18px; text-align:center; box-shadow:0 0 0 2px var(--white);
+}
+.cart-count[hidden]{ display:none; }
+/* On the green phone header the white ring would stand out; match the header. */
+.brand-actions .cart-count{ background:var(--yellow); color:var(--ink); box-shadow:0 0 0 2px var(--green); }
+.topnav-profile{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 14px 6px 6px; border-radius:999px;
+  border:1px solid var(--border); background:var(--white);
+  color:var(--ink-soft); font-size:14px; font-weight:600; text-decoration:none;
+}
+.topnav-profile:hover, .topnav-profile.active{ color:var(--green); border-color:var(--green); }
+.topnav-profile .topnav-caret{ width:15px; height:15px; margin-left:-2px; }
+
+/* Profile menu: opens on hover, and on keyboard focus so it is not mouse-only. */
+.topnav-user{ position:relative; }
+.topnav-menu{
+  position:absolute; right:0; top:100%; z-index:40; display:none; min-width:168px; margin-top:6px;
+  background:var(--white); border:1px solid var(--border); border-radius:var(--radius-md);
+  box-shadow:0 10px 24px rgba(1,45,25,0.12); padding:6px; flex-direction:column;
+}
+.topnav-user:hover .topnav-menu, .topnav-user:focus-within .topnav-menu{ display:flex; }
+/* Keeps the pointer inside the box while it travels from the chip to the menu. */
+.topnav-menu::before{ content:''; position:absolute; left:0; right:0; top:-8px; height:8px; }
+.topnav-menu a, .topnav-menu button{
+  display:block; width:100%; text-align:left; padding:9px 12px; border:none; border-radius:var(--radius-sm);
+  background:none; color:var(--ink); font:inherit; font-size:14px; font-weight:600; text-decoration:none; cursor:pointer;
+}
+.topnav-menu a:hover, .topnav-menu button:hover, .topnav-menu a:focus-visible, .topnav-menu button:focus-visible{
+  background:var(--green-tint); color:var(--green);
+}
+.topnav-menu button[data-signout]{ color:#B42318; }
+.topnav-menu button[data-signout]:hover{ background:#FDECEA; color:#B42318; }
+.topnav-avatar{
+  display:grid; place-items:center; width:26px; height:26px; border-radius:50%;
+  background:var(--yellow); color:var(--ink); font-size:11.5px; font-weight:700; letter-spacing:0.02em;
+}
 
 /* ---------- Real QR codes (js/qr.js, from GET /qr) ---------- */
 .qr-img{ width:100%; height:100%; display:block; object-fit:contain; }
@@ -1314,6 +1372,7 @@ button.chip, button.segtab{ font-family:inherit; cursor:pointer; }
 @media (prefers-reduced-motion:reduce){ .qr-loading{ animation:none; } }
 .qr-fallback{ display:flex; align-items:center; justify-content:center; width:100%; height:100%; text-align:center; font-weight:700; font-size:13px; color:var(--ink-soft); word-break:break-all; }
 .qr-mini:has(.qr-img), .qr-mini.qr-loading{ width:72px; height:72px; padding:4px; border-style:solid; }
+.pickup-card .qr-mini:has(.qr-img), .pickup-card .qr-mini.qr-loading{ width:208px; height:208px; padding:12px; }
 .qr-mini .qr-fallback{ font-size:9px; }
 .qr-box[hidden]{ display:none; }
 .qr-mini[hidden]{ display:none; }

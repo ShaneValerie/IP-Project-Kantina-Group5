@@ -156,10 +156,15 @@
     return x === y;
   }
 
+  /** Lets the page redraw anything showing the tray (the cart badge). */
+  function cartChanged() {
+    try { window.dispatchEvent(new Event('cart:changed')); } catch (e) { /* very old browser */ }
+  }
+
   var Cart = {
     SERVICE_FEE: 5,
     items: function () { return read(KEYS.cart, []); },
-    save: function (items) { write(KEYS.cart, items); return items; },
+    save: function (items) { write(KEYS.cart, items); cartChanged(); return items; },
     /** item: { sku, name, price, qty, addons: [{sku, name, price}], note, stall: {id, name}, photo_url } */
     add: function (item) {
       var items = Cart.items();
@@ -182,7 +187,7 @@
       items.splice(index, 1);
       return Cart.save(items);
     },
-    clear: function () { write(KEYS.cart, null); write(KEYS.prefs, null); },
+    clear: function () { write(KEYS.cart, null); write(KEYS.prefs, null); cartChanged(); },
     count: function () { return Cart.items().reduce(function (n, i) { return n + i.qty; }, 0); },
     lineTotal: function (i) {
       var extras = (i.addons || []).reduce(function (s, a) { return s + Number(a.price); }, 0);

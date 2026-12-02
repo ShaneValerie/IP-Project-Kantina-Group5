@@ -25,7 +25,6 @@
         <a class="icon-btn" href="cart.html" aria-label="Cart">
           <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M6 6h15l-1.5 9h-12L6 6Zm0 0L5 3H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/></svg>
         </a>
-        <button class="topnav-signout" type="button" data-signout><svg viewBox="0 0 24 24" fill="none" width="17" height="17" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign out</button>
       </div>
     </div>
   </div>
@@ -37,7 +36,7 @@
         <a class="icon-btn" href="profile.html" aria-label="Profile" title="Profile"><svg viewBox="0 0 24 24" fill="none" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </div>
     </div>
-    <h2 id="greeting">What&rsquo;s for lunch?</h2>
+    <h2 id="greeting">What&rsquo;s good today?</h2>
     <div class="search-bar">
       <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="stall-search" type="search" placeholder="Search food or stall" aria-label="Search food or stall" autocomplete="off" enterkeyhint="search">
@@ -100,26 +99,9 @@
 (function () {
   const user = Auth.requireStudent();
 
-  // Sign out (top bar on a computer, header icon on a phone). Same as Profile → Sign out.
-  // Signing out empties the tray, so ask first only if there's something in it.
-  document.querySelectorAll('[data-signout]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const n = Cart.count();
-      if (n && !confirm(`Sign out? The ${n} item${n === 1 ? '' : 's'} in your tray will be removed.`)) return;
-      Auth.logout();
-    });
-  });
-
-  // Greeting changes with the time of day (canteen serves 7 AM to 6 PM).
-  const name = user.first_name;
-  const now = new Date();
-  const mins = now.getHours() * 60 + now.getMinutes();
-  let text;
-  if (mins >= 5 * 60 && mins < 10 * 60 + 30)  text = 'What\u2019s for breakfast, ' + name + '?';
-  else if (mins < 14 * 60 && mins >= 10 * 60 + 30) text = 'What\u2019s for lunch, ' + name + '?';
-  else if (mins >= 14 * 60 && mins < 18 * 60) text = 'Merienda time, ' + name + '?';
-  else text = 'Plan tomorrow\u2019s meal, ' + name + '?';
-  document.getElementById('greeting').textContent = text;
+  // One greeting at any hour: food is ordered for today only, so a
+  // time-of-day message ("plan tomorrow's meal") would be misleading.
+  document.getElementById('greeting').textContent = `What\u2019s good today, ${user.first_name}?`;
 
   const PLACEHOLDER = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 3v8a2.5 2.5 0 0 0 2.5 2.5V21M4 3v5M6.5 3v5M4 6.5h2.5M15 3c-1.6 1-1.6 3.5-1.6 5.2 0 1.4.7 2.3 1.6 2.6V21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const listEl = document.getElementById('stall-list');
