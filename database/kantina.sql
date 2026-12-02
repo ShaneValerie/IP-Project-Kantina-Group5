@@ -319,7 +319,7 @@ INSERT INTO stalls (id, name, category, description, photo_path, counter_label, 
 ('sinugbox',    'Sinugbox',    'Grilled',       'Charcoal-grilled lechon and longganisa, siomai and sodas.',                   'stalls/sinugbox.jpg',    'Counter 4', 15, '13:00:00', '19:00:00', 0, NULL, 4, NOW());
 
 INSERT INTO menu_items (sku, stall_id, type, section, name, description, photo_path, addon_skus, sort_order, price, stock, track_stock, reorder_level, content_updated_at) VALUES
-('BP-SISIG',      'burp',       'menu',  'Sizzling',  'Sisig',                   'Sizzling chopped pork with onion, chilli and a squeeze of calamansi.',          NULL,                 'BP-ADD-RICE,BP-ADD-EGG',  1,  95, 20, 1, 5, NOW()),
+('BP-SISIG',      'burp',       'menu',  'Sizzling',  'Sisig',                   'Sizzling chopped pork with onion, chilli and a squeeze of calamansi.',          'food/sisig.jpg',               'BP-ADD-RICE,BP-ADD-EGG',  1,  95, 20, 1, 5, NOW()),
 ('BP-KATSUDON',   'burp',       'menu',  'Rice bowls','Katsudon',                'Breaded pork cutlet simmered with egg and onion over rice.',                    NULL,                 'BP-ADD-RICE,BP-ADD-EGG',  2, 110, 15, 1, 5, NOW()),
 ('BP-TAPSILOG',   'burp',       'menu',  'Silog',     'Tapsilog',                'Marinated beef tapa, garlic fried rice and a sunny-side-up egg.',               'food/tapsilog.jpg',  'BP-ADD-RICE,BP-ADD-EGG',  3,  85, 24, 1, 5, NOW()),
 ('BP-LONGSILOG',  'burp',       'menu',  'Silog',     'Longsilog',               'Sweet pork longganisa, garlic fried rice and egg.',                             'food/longsilog.jpg', 'BP-ADD-RICE,BP-ADD-EGG',  4,  75, 11, 1, 5, NOW()),
