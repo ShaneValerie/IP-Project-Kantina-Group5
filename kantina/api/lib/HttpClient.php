@@ -8,7 +8,12 @@ final class HttpClient
     /**
      * @return array{ok: bool, status: int, body: mixed, raw: string, error: ?string, ms: int}
      */
-    public static function request(string $method, string $url, $body = null, array $headers = [], int $timeout = 5): array
+    /**
+     * $timeout         seconds for the whole call
+     * $connectTimeout  seconds to open the connection (0 = the usual 3, or less if $timeout is shorter).
+     *                  Slow third-party services can pass more, e.g. the QR code API (#126).
+     */
+    public static function request(string $method, string $url, $body = null, array $headers = [], int $timeout = 5, int $connectTimeout = 0): array
     {
         $ch = curl_init($url);
         $sendHeaders = ['Accept: application/json'];
@@ -24,7 +29,7 @@ final class HttpClient
             CURLOPT_CUSTOMREQUEST => strtoupper($method),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => $sendHeaders,
-            CURLOPT_CONNECTTIMEOUT => min(3, $timeout),
+            CURLOPT_CONNECTTIMEOUT => min($connectTimeout > 0 ? $connectTimeout : 3, $timeout),
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_FOLLOWLOCATION => false,
         ]);
