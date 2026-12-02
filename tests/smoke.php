@@ -198,6 +198,18 @@ section('Catalog (stalls, menus, prices and stock)');
 check('stalls listed', $s === 200 && count($b['stalls'] ?? []) >= 4, "HTTP $s");
 [$s, $menu] = http('GET', "$K/stalls/lolas-silog/menu");
 check("Lola's Silog menu has sections", $s === 200 && !empty($menu['sections']), "HTTP $s");
+
+// Dish search behind the home page search bar
+[$s, $b] = http('GET', "$K/menu-items?q=tapsilog");
+$found = array_values(array_filter($b['items'] ?? [], fn($i) => $i['sku'] === 'LS-TAPSILOG'));
+check('dish search finds Tapsilog with its stall', $s === 200 && $found && ($found[0]['stall']['name'] ?? '') === "Lola's Silog", "HTTP $s");
+[$s, $b] = http('GET', "$K/menu-items?q=a");
+check('one letter searches nothing', $s === 200 && ($b['items'] ?? null) === [], "HTTP $s");
+[$s, $b] = http('GET', "$K/menu-items?q=" . rawurlencode('%'));
+check('a lone % is searched for, not used as a wildcard', $s === 200 && ($b['items'] ?? null) === [], "HTTP $s " . count($b['items'] ?? []));
+[$s, $b] = http('GET', "$K/menu-items?q=rice");
+$addons = array_filter($b['items'] ?? [], fn($i) => $i['type'] !== 'menu');
+check('dish search leaves out add-ons', $s === 200 && !$addons && count($b['items'] ?? []) > 0, "HTTP $s");
 $sku = 'LS-TAPSILOG';
 $stockBefore = stockOf($sku);
 check('students see the stock of a tracked item', $stockBefore !== null, json_encode($stockBefore));
