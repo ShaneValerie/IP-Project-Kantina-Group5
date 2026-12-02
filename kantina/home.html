@@ -130,6 +130,7 @@
   const emptyEl = document.getElementById('search-empty');
   let stalls = [];
   let dishes = [];         // from GET /menu-items?q=, only while searching
+  let dishQuery = null;    // which query `dishes` belongs to, so stale results are never shown
   let category = '';
   let query = '';          // lower-case text typed in the search bar
   let openCountText = '';  // "3 stalls open now", kept while the search box is in use
@@ -182,17 +183,26 @@
     listEl.hidden = countEl.hidden;
     listEl.innerHTML = shown.map(stallCard).join('');
 
-    const showDishes = searching && dishes.length > 0;
+    // While the dish request for the current query is still out, the old
+    // results are stale: show neither them nor "nothing matches" yet.
+    const dishesReady = dishQuery === query;
+    const showDishes = searching && dishesReady && dishes.length > 0;
     dishLabelEl.hidden = !showDishes;
     dishEl.hidden = !showDishes;
     dishLabelEl.textContent = dishes.length === 1 ? '1 dish' : dishes.length + ' dishes';
     dishEl.innerHTML = showDishes ? dishes.map(dishRow).join('') : '';
 
-    const nothing = searching ? (!shown.length && !dishes.length) : !shown.length;
-    emptyEl.hidden = !nothing;
-    emptyEl.textContent = searching
-      ? 'Nothing matches \u201c' + searchEl.value.trim() + '\u201d' + (category ? ' in ' + category : '') + '.'
-      : 'No stalls in this category yet.';
+    // One letter only filters the stalls, so don't claim nothing matches:
+    // a dish could still match once there are two letters to search with.
+    const tooShort = searching && query.length < 2;
+    const nothing = searching ? (dishesReady && !shown.length && !dishes.length) : !shown.length;
+    const waiting = searching && !dishesReady && !shown.length;
+    emptyEl.hidden = !nothing && !waiting;
+    emptyEl.textContent = waiting ? 'Searching\u2026'
+      : tooShort ? 'Keep typing to search dishes too.'
+      : searching
+        ? 'Nothing matches \u201c' + searchEl.value.trim() + '\u201d' + (category ? ' in ' + category : '') + '.'
+        : 'No stalls in this category yet.';
   }
 
   // The dish search runs a moment after typing stops. A late answer to an older
@@ -202,14 +212,16 @@
 
   function searchDishes() {
     const seq = ++dishSeq;
-    if (query.length < 2) {
+    const asked = query;
+    if (asked.length < 2) {
       dishes = [];
+      dishQuery = asked;
       render();
       return;
     }
-    Api.get('/menu-items', { q: query })
-      .then(res => { if (seq === dishSeq) { dishes = res.items; render(); } })
-      .catch(() => { if (seq === dishSeq) { dishes = []; render(); } });
+    Api.get('/menu-items', { q: asked })
+      .then(res => { if (seq === dishSeq) { dishes = res.items; dishQuery = asked; render(); } })
+      .catch(() => { if (seq === dishSeq) { dishes = []; dishQuery = asked; render(); } });
   }
 
   function renderChips(categories) {
