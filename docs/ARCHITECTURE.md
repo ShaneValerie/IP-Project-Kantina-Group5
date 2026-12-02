@@ -75,7 +75,7 @@ flowchart LR
 | Feedback tickets and replies | **CRM module** | `feedback` |
 | Emails sent | Kantina (Notifier) | `notifications` |
 
-The **SKU** (e.g. `LS-TAPSILOG`) identifies an item in the menu, the stock movements and the sales ledger.
+The **SKU** (e.g. `BP-TAPSILOG`) identifies an item in the menu, the stock movements and the sales ledger.
 The **order ref** (e.g. `KTN-90214`) links an order to its sale in the ledger.
 
 ---

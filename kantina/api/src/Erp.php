@@ -33,7 +33,7 @@ final class Erp
         return $item;
     }
 
-    /** SKU from the stall and item name: lolas-silog + "Garlic Rice" -> LS-GARLIC-RICE */
+    /** SKU from the stall and item name: burp + "Garlic Rice" -> BP-ADD-RICE */
     public static function makeSku(string $stallId, string $name): string
     {
         $prefix = implode('', array_map(fn($part) => strtoupper($part[0] ?? ''), explode('-', $stallId)));
