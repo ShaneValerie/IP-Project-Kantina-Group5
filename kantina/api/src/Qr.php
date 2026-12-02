@@ -45,7 +45,13 @@ final class Qr
             'ecc' => 'M',        // error correction: still scans if ~15% is smudged
             'qzone' => 1,        // a thin white border so phones find the edges
         ]);
-        $res = HttpClient::request('GET', $url, null, ['Accept: image/svg+xml'], 6);
+        // The QR service (goQR.me, in Germany) sometimes takes more than 3 s just to connect (#126):
+        // give it 5 s to connect, 8 s in total, and try once more if it couldn't connect at all.
+        // Only the first view of each code waits for this; after that it comes from kv_store.
+        $res = HttpClient::request('GET', $url, null, ['Accept: image/svg+xml'], 8, 5);
+        if ($res['status'] === 0) {
+            $res = HttpClient::request('GET', $url, null, ['Accept: image/svg+xml'], 8, 5);
+        }
         if (!$res['ok'] || stripos($res['raw'], '<svg') === false) {
             throw new HttpError(502, 'qr_unavailable', "Couldn't make the QR code right now. Use the reference number instead.");
         }
