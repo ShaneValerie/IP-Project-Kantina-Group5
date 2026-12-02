@@ -292,11 +292,11 @@ Allowed while `pending` or `paid` → `{ "order": OrderDetail }`. Later → `409
 ## Reservations
 
 ### `GET /tables/availability?date=2026-11-28&time=12:00&party=2`
-All parameters are optional (default: today, the next slot, 2 people).
+All parameters are optional (default: today, the next slot, 2 people). Tables are **same day only**, so `days` holds just today and any other date is refused with `422`.
 ```json
 { "date": "2026-11-28", "time": "12:00", "end_time": "12:45", "party": 2,
-  "days": [ { "date": "2026-11-28", "label": "Today" }, { "date": "2026-11-29", "label": "Tomorrow" }, … ],
-  "slots": ["11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30"],
+  "days": [ { "date": "2026-11-28", "label": "Today" } ],
+  "slots": ["07:30", "08:00", "08:30", …, "17:00", "17:30"],      // every 30 minutes, 7:30 AM to 5:30 PM
   "slot_states": [ { "time": "11:00", "past": true }, … ],
   "tables": [ { "code": "T-12", "seats": 2, "row": 3, "col": 4, "status": "free", "fits": true,   // status: free | taken | blocked
                 "fit_issue": null, "min_party": 1 } ],     // fit_issue: "too_small" | "too_big" | null
@@ -427,7 +427,7 @@ Any of `{ "price": 99, "stock": 12, "available": false, "name": "…", "descript
 
 ### `GET /seller/tables?date=2026-11-28`
 ```json
-{ "date": "2026-11-28", "date_label": "Today", "days": [ … ], "slots": ["11:00", …, "14:30"],
+{ "date": "2026-11-28", "date_label": "Today", "days": [ … ], "slots": ["07:30", …, "17:30"],
   "tables": [ { "code": "T-12", "seats": 2, "row": 3, "col": 4,
                 "slots": [ { "time": "12:00", "status": "booked", "label": "Ana R.", "reservation_ref": "RSV-1042", "reason": null },
                            { "time": "13:00", "status": "blocked", "label": null, "reservation_ref": null, "reason": "Cleaning" } ] } ],

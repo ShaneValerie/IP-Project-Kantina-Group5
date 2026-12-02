@@ -122,7 +122,9 @@ final class Reservations
         $days = self::days();
         $date = $req->query['date'] ?? $days[0]['date'];
         if (!in_array($date, array_column($days, 'date'), true)) {
-            throw new HttpError(422, 'validation_error', 'You can reserve for today and the next ' . (count($days) - 1) . ' days.', ['date' => 'Out of range.']);
+            throw new HttpError(422, 'validation_error', count($days) > 1
+                ? 'You can reserve for today and the next ' . (count($days) - 1) . ' day(s).'
+                : 'You can only reserve a table for today.', ['date' => 'Out of range.']);
         }
         $slotStates = array_map(fn($t) => ['time' => $t, 'past' => strtotime("$date $t") < time()], self::slots());
         $time = $req->query['time'] ?? null;
@@ -197,7 +199,9 @@ final class Reservations
             'party_size' => 'required|int|min:1|max:12',
         ]);
         if (!in_array($d['date'], array_column(self::days(), 'date'), true)) {
-            throw new HttpError(422, 'validation_error', 'You can only reserve for today and the next few days.', ['date' => 'Out of range.']);
+            throw new HttpError(422, 'validation_error', count(self::days()) > 1
+                ? 'You can only reserve for today and the next few days.'
+                : 'You can only reserve a table for today.', ['date' => 'Out of range.']);
         }
         if (!in_array($d['time'], self::slots(), true)) {
             throw new HttpError(422, 'validation_error', 'Choose one of the time slots shown.', ['time' => 'Not a slot.']);
