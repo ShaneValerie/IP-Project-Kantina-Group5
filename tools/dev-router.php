@@ -7,7 +7,7 @@
 $root = $_SERVER['DOCUMENT_ROOT'];
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
-if (preg_match('#/config(\.local|\.sample)?\.php$|\.sql$|/lib/|/src/#', $path)) {
+if (preg_match('#/config(\.local|\.sample)?\.php$|\.sql$|/lib/|/src/|/_[^/]*\.php$#', $path)) {
     http_response_code(403);
     echo 'Forbidden';
     return true;

@@ -10,7 +10,9 @@
  *             (a stall may still take the cash first: pending ──▶ paid ──▶ preparing …)
  *   Any of pending / paid / preparing ──▶ cancelled      ready ──▶ unclaimed (never picked up)
  *
- * Every order is mirrored in Kantina ERP as a sales order via the Outbox.
+ * Every order is also a sales order in the ERP module's ledger (Erp::recordSale),
+ * saved in the same transaction: its stock is taken when it is placed, it
+ * becomes revenue when it is paid, and its stock comes back if it is cancelled.
  */
 final class Orders
 {
@@ -27,8 +29,6 @@ final class Orders
     /** Counter orders are paid when picked up, so their steps are placed → preparing → ready → paid and picked up. */
     private const COUNTER_STEPS = ['pending' => 1, 'paid' => 1, 'preparing' => 2, 'ready' => 3, 'completed' => 4];
 
-    /** While true (placing an order), ERP rejections don't email: the student sees the error right away. */
-    private static bool $placing = false;
     private const UNPAID_EXPIRY_MINUTES = 15;
 
     public static function routes(Router $r): void
@@ -208,7 +208,7 @@ final class Orders
             if (!$stall['accepts_orders']) {
                 throw new HttpError(409, 'stall_closed', "{$stall['name']} is not taking orders right now.", ['sku' => $row['sku']]);
             }
-            if (!(int) $row['is_active'] || $row['erp_synced_at'] === null) {
+            if (!(int) $row['is_active']) {
                 throw new HttpError(409, 'not_available', "{$row['name']} is not available right now.", ['sku' => $row['sku']]);
             }
             $qtyBySku[$row['sku']] = ($qtyBySku[$row['sku']] ?? 0) + $it['qty'];
@@ -262,15 +262,14 @@ final class Orders
             }
         }
 
-        // ---- save checkout + one order per stall + ERP messages, all in one transaction
+        // ---- save checkout + one order per stall + their sales and stock, all in one transaction
         $subtotal = 0;
         foreach ($byStall as $lines) {
             $subtotal += array_sum(array_column($lines, 'line_total'));
         }
         // The service fee is charged online only: counter orders are paid to each stall when picked up (#82).
         $fee = $d['payment_method'] === 'counter' ? 0.0 : money(Config::get('service_fee', 5));
-        $refs = [];
-        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, $stallRows, $qtyByStall, &$refs) {
+        $checkoutId = Db::tx(function () use ($user, $d, $date, $byStall, $subtotal, $fee, $reservation, $stallRows, $qtyByStall, $qtyBySku) {
             if ($reservation) {
                 // Lock the table booking (same order as cancelling it: reservation, then checkouts),
                 // so it can't be cancelled between the check above and saving this order.
@@ -285,6 +284,10 @@ final class Orders
             sort($ids);
             Db::all('SELECT id FROM stalls WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id FOR UPDATE', $ids);
             self::assertSlot($date, $d['pickup_time'], $stallRows, $qtyByStall);
+            // Then lock every item of the tray, always in SKU order (cancellations lock in the same order).
+            $skus = array_keys($qtyBySku);
+            sort($skus);
+            Db::all('SELECT sku FROM menu_items WHERE sku IN (' . implode(',', array_fill(0, count($skus), '?')) . ') ORDER BY sku FOR UPDATE', $skus);
             $checkoutId = Db::insert('checkouts', [
                 'user_id' => $user['id'],
                 'payment_method' => $d['payment_method'],
@@ -308,55 +311,31 @@ final class Orders
                 ]);
                 $ref = 'KTN-' . $orderId;
                 Db::exec('UPDATE orders SET ref = ? WHERE id = ?', [$ref, $orderId]);
-                $erpLines = [];
+                $saleLines = [];
                 foreach ($lines as $line) {
                     Db::insert('order_items', [
                         'order_id' => $orderId, 'sku' => $line['sku'], 'name' => $line['name'], 'qty' => $line['qty'],
                         'unit_price' => $line['unit_price'], 'addons' => json_encode($line['addons'], JSON_UNESCAPED_UNICODE),
                         'addons_total' => $line['addons_total'], 'note' => $line['note'], 'line_total' => $line['line_total'],
                     ]);
-                    self::addErpLine($erpLines, $line['sku'], $line['qty'], $line['unit_price']);
+                    self::addSaleLine($saleLines, $line['sku'], $line['qty'], $line['unit_price']);
                     foreach ($line['addons'] as $addon) {
-                        self::addErpLine($erpLines, $addon['sku'], $line['qty'], $addon['price']);
+                        self::addSaleLine($saleLines, $addon['sku'], $line['qty'], $addon['price']);
                     }
                 }
-                Outbox::enqueue('erp.sales_order.create', $ref, [
-                    'external_ref' => $ref,
-                    'stall_code' => $stallId,
-                    'channel' => 'kantina',
-                    'lines' => array_values($erpLines),
-                ]);
-                $refs[] = $ref;
+                // ERP module: record the sale and take the stock (sold out → 409, and nothing above is saved).
+                Erp::recordSale($ref, $stallId, array_values($saleLines), 'kantina:' . $ref);
             }
             return $checkoutId;
         });
 
-        // ---- tell the ERP now (reserves the stock). If it is offline, the outbox retries later.
-        self::$placing = true;
-        try {
-            $results = Outbox::process($refs);
-        } finally {
-            self::$placing = false;
-        }
-        foreach ($results as $result) {
-            if ($result['status'] === 'rejected') {
-                self::cancelCheckout($checkoutId, 'Not enough stock: ' . $result['message']);
-                if (!empty($result['sku'])) {
-                    $p = ErpClient::call('GET', '/products/' . rawurlencode($result['sku']), null, 3);
-                    if ($p['ok']) {
-                        Catalog::applyErpProduct($p['body']['product']);
-                    }
-                }
-                throw new HttpError(409, 'sold_out', str_replace('Kantina ERP: ', '', $result['message']) . ' Your tray was not charged.', ['sku' => $result['sku']]);
-            }
-        }
         if ($d['payment_method'] === 'counter' && class_exists('Notifier')) {
             Notifier::orderReceived($checkoutId);
         }
         return [['checkout' => self::formatCheckout(self::checkoutRow($checkoutId))], 201];
     }
 
-    private static function addErpLine(array &$lines, string $sku, int $qty, float $price): void
+    private static function addSaleLine(array &$lines, string $sku, int $qty, float $price): void
     {
         $key = $sku . '@' . $price;
         if (isset($lines[$key])) {
@@ -382,9 +361,8 @@ final class Orders
             return ['checkout' => self::formatCheckout(self::checkoutRow($id))];
         }
 
-        $refs = [];
         // Lock the checkout so a payment and an expiry/cancel can't both win.
-        $outcome = Db::tx(function () use ($id, &$refs) {
+        $outcome = Db::tx(function () use ($id) {
             $c = Db::one('SELECT * FROM checkouts WHERE id = ? FOR UPDATE', [$id]);
             if ($c['payment_status'] === 'paid') {
                 return 'already_paid';
@@ -403,8 +381,7 @@ final class Orders
             $subtotal = 0;
             foreach ($pending as $o) {
                 Db::exec("UPDATE orders SET status = 'paid', paid_at = NOW(), status_changed_at = NOW() WHERE id = ?", [$o['id']]);
-                Outbox::enqueue('erp.sales_order.pay', $o['ref']);
-                $refs[] = $o['ref'];
+                Erp::paySale($o['ref']);
                 $subtotal += (float) $o['subtotal'];
             }
             Db::exec(
@@ -427,7 +404,6 @@ final class Orders
                 self::cancelCheckout($id, 'Payment was cancelled', ['pending']);
                 throw new HttpError(409, 'checkout_cancelled', 'This order was cancelled, so nothing was charged. Please order again.');
             case 'paid':
-                Outbox::process($refs);
                 if (class_exists('Notifier')) {
                     Notifier::orderReceived($id);
                 }
@@ -453,14 +429,14 @@ final class Orders
     }
 
     /**
-     * Cancel one order and give its stock back in the ERP.
+     * Cancel one order and give its stock back (ERP module).
      * The order is re-read under a lock: it is only cancelled if its status is
      * still one of $onlyFrom (default: anything not finished). Returns true if cancelled.
      */
     public static function cancelOrder(array $order, string $reason, ?array $onlyFrom = null): bool
     {
         $onlyFrom = $onlyFrom ?? ['pending', 'paid', 'preparing', 'ready'];
-        $done = Db::tx(function () use ($order, $reason, $onlyFrom) {
+        return Db::tx(function () use ($order, $reason, $onlyFrom) {
             // Lock the checkout first, then the order (same order as payment confirmation — no deadlocks).
             Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$order['checkout_id']]);
             $fresh = Db::one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$order['id']]);
@@ -468,16 +444,10 @@ final class Orders
                 return false;
             }
             self::markCancelled($fresh, $reason);
-            // Always tell the ERP. If its "create" is still waiting, the outbox sends create first and
-            // cancel after it; if the ERP never saved the order, cancelling it is answered with 404 = fine.
-            Outbox::enqueue('erp.sales_order.cancel', $fresh['ref']);
+            Erp::cancelSale($fresh['ref'], 'kantina:' . $fresh['ref']);   // stock goes back
             self::refreshCheckout((int) $fresh['checkout_id']);
             return true;
         });
-        if ($done) {
-            Outbox::process([$order['ref']]);
-        }
-        return $done;
     }
 
     /** @return int[] ids of the orders this call cancelled */
@@ -536,26 +506,6 @@ final class Orders
                 "UPDATE checkouts SET payment_status = 'paid', paid_at = NOW(), subtotal = ?, total = ? + service_fee WHERE id = ?",
                 [$r['collected'], $r['collected'], $checkoutId]
             );
-        }
-    }
-
-    /** Called by the Outbox when the ERP refuses a sales order (e.g. sold out while it was offline). */
-    public static function erpRejected(string $ref, string $message): void
-    {
-        $done = Db::tx(function () use ($ref, $message) {
-            $checkoutId = Db::value('SELECT checkout_id FROM orders WHERE ref = ?', [$ref]);
-            Db::one('SELECT id FROM checkouts WHERE id = ? FOR UPDATE', [$checkoutId]);
-            $order = Db::one('SELECT * FROM orders WHERE ref = ? FOR UPDATE', [$ref]);
-            if (!$order || in_array($order['status'], ['completed', 'cancelled', 'unclaimed'], true)) {
-                return null;
-            }
-            self::markCancelled($order, 'Not enough stock: ' . str_replace('Kantina ERP: ', '', $message));
-            self::refreshCheckout((int) $order['checkout_id']);
-            return (int) $order['id'];
-        });
-        // Found out later (the ERP was offline when the order was placed): tell the student by email.
-        if ($done && !self::$placing && class_exists('Notifier')) {
-            Notifier::ordersCancelled([$done]);
         }
     }
 

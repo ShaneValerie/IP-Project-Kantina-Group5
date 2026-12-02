@@ -3,7 +3,6 @@ config.local.php
 
 # Runtime files
 *.log
-erp/media/uploads/
 
 # Editor / OS files
 .history/

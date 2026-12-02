@@ -13,41 +13,41 @@ $filters = [
 ];
 $perPage = 50;
 $page = max(1, (int) ($_GET['page'] ?? 1));
-$total = Sales::count($filters);
-$rows = Sales::list($filters, $perPage, ($page - 1) * $perPage);
+$total = Erp::countSales($filters);
+$rows = Erp::sales($filters, $perPage, ($page - 1) * $perPage);
 $pages = max(1, (int) ceil($total / $perPage));
-$detail = !empty($_GET['so']) ? Sales::find($_GET['so']) : null;
+$detail = !empty($_GET['so']) ? Erp::sale((string) $_GET['so']) : null;
 
 layout_start('Sales ledger', 'sales');
 ?>
 <div class="page-head">
   <div>
     <h1>Sales ledger</h1>
-    <div class="muted">Every sale: online orders from the Kantina app and walk-in counter sales.</div>
+    <div class="muted">Every sale: orders from the Kantina app and walk-in counter sales. Only paid sales count as revenue.</div>
   </div>
 </div>
 
-<?php if ($detail): $so = Sales::format($detail); ?>
+<?php if ($detail): $lines = Erp::saleLines((int) $detail['id']); ?>
 <div class="card">
-  <h2><?= h($so['so_no']) ?> · <?= h($names[$so['stall_code']] ?? $so['stall_code']) ?> <?= status_badge($so['status']) ?></h2>
+  <h2><?= h($detail['so_no']) ?> · <?= h($names[$detail['stall_id']] ?? $detail['stall_id']) ?> <?= sale_badge($detail['status']) ?></h2>
   <p class="muted" style="margin-top:-6px;">
-    <?= $so['channel'] === 'kantina' ? 'Kantina app order ' . h($so['external_ref']) : 'Walk-in sale' ?>
+    <?= $detail['channel'] === 'kantina' ? 'Kantina app order ' . h($detail['external_ref']) : 'Walk-in sale' ?>
     · created <?= h(date('M j, Y g:i A', strtotime($detail['created_at']))) ?>
     <?= $detail['paid_at'] ? '· paid ' . h(date('g:i A', strtotime($detail['paid_at']))) : '' ?>
     <?= $detail['cancelled_at'] ? '· cancelled ' . h(date('g:i A', strtotime($detail['cancelled_at']))) : '' ?>
   </p>
   <table>
     <tr><th>SKU</th><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr>
-    <?php foreach ($so['lines'] as $l): ?>
-      <tr><td class="small"><?= h($l['sku']) ?></td><td><?= h($l['name']) ?></td><td class="num"><?= $l['qty'] ?></td><td class="num"><?= peso($l['unit_price']) ?></td><td class="num"><?= peso($l['line_total']) ?></td></tr>
+    <?php foreach ($lines as $l): ?>
+      <tr><td class="small"><?= h($l['sku']) ?></td><td><?= h($l['name']) ?></td><td class="num"><?= (int) $l['qty'] ?></td><td class="num"><?= peso($l['unit_price']) ?></td><td class="num"><?= peso($l['line_total']) ?></td></tr>
     <?php endforeach; ?>
-    <tr><td colspan="4" class="num"><strong>Total</strong></td><td class="num"><strong><?= peso($so['total']) ?></strong></td></tr>
+    <tr><td colspan="4" class="num"><strong>Total</strong></td><td class="num"><strong><?= peso($detail['total']) ?></strong></td></tr>
   </table>
 </div>
 <?php endif; ?>
 
 <form class="card filters" method="get">
-  <div class="field"><label for="q">SO / Kantina ref</label><input type="text" id="q" name="q" value="<?= h($filters['q']) ?>" placeholder="KTN-90214"></div>
+  <div class="field"><label for="q">SO / order ref</label><input type="text" id="q" name="q" value="<?= h($filters['q']) ?>" placeholder="KTN-90214"></div>
   <div class="field"><label for="stall">Stall</label>
     <select id="stall" name="stall"><option value="">All</option>
       <?php foreach ($names as $code => $name): ?><option value="<?= h($code) ?>"<?= $filters['stall'] === $code ? ' selected' : '' ?>><?= h($name) ?></option><?php endforeach; ?>
@@ -68,7 +68,7 @@ layout_start('Sales ledger', 'sales');
 </form>
 
 <div class="card table-wrap">
-  <p class="muted" style="margin-top:0;"><?= number_format($total) ?> sales orders</p>
+  <p class="muted" style="margin-top:0;"><?= number_format($total) ?> sales</p>
   <table>
     <tr><th>SO</th><th>Channel</th><th>Reference</th><th>Stall</th><th>Status</th><th class="num">Total</th><th>Created</th></tr>
     <?php foreach ($rows as $so): ?>
@@ -76,8 +76,8 @@ layout_start('Sales ledger', 'sales');
         <td><a href="?<?= h(http_build_query(array_merge(array_filter($filters), ['page' => $page, 'so' => $so['so_no']]))) ?>"><?= h($so['so_no']) ?></a></td>
         <td><?= $so['channel'] === 'kantina' ? '<span class="badge">Kantina app</span>' : '<span class="badge gray">Walk-in</span>' ?></td>
         <td><?= h($so['external_ref'] ?? '—') ?></td>
-        <td><?= h($names[$so['stall_code']] ?? $so['stall_code']) ?></td>
-        <td><?= status_badge($so['status']) ?></td>
+        <td><?= h($names[$so['stall_id']] ?? $so['stall_id']) ?></td>
+        <td><?= sale_badge($so['status']) ?></td>
         <td class="num"><?= peso($so['total']) ?></td>
         <td class="muted"><?= h(date('M j, g:i A', strtotime($so['created_at']))) ?></td>
       </tr>

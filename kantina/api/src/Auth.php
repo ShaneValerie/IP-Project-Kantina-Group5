@@ -178,12 +178,13 @@ final class Auth
     }
 
     // Brute-force protection: 5 wrong passwords lock that login for 10 minutes (per IP).
-    private static function throttleKey(Request $req, string $login): string
+    // Also used by the admin pages' sign-in (admin/login.php).
+    public static function throttleKey(Request $req, string $login): string
     {
         return 'login:' . substr(sha1($req->ip() . '|' . $login), 0, 40);
     }
 
-    private static function checkThrottle(Request $req, string $login): void
+    public static function checkThrottle(Request $req, string $login): void
     {
         $state = Support::kvGet(self::throttleKey($req, $login));
         if ($state && $state['count'] >= self::MAX_FAILURES && $state['until'] > time()) {
@@ -192,7 +193,7 @@ final class Auth
         }
     }
 
-    private static function recordFailure(Request $req, string $login): void
+    public static function recordFailure(Request $req, string $login): void
     {
         $key = self::throttleKey($req, $login);
         $state = Support::kvGet($key);

@@ -6,9 +6,11 @@ info:
     REST API of **Kantina**, the pre-ordering and table reservation system of the
     Lawrence Bunzel Canteen (University of San Carlos).
 
-    Kantina integrates two other systems:
-    * **Kantina ERP**: item master (price, stock), sales ledger, sales reports
-    * **Kantina CRM**: customer records, order history, feedback tickets
+    Kantina has two internal modules, managed by the canteen admin on the admin pages (`/admin/`):
+    * **ERP module**: item master (price, stock), stock movements, sales ledger, sales reports
+    * **CRM module**: customers and their order history, feedback tickets
+
+    External APIs it calls: Brevo (email), Google Identity Services (sign-in), goQR.me (QR codes).
 
     Sign in with `POST /auth/login` (student `21-0942` / `kantina123`) or
     `POST /auth/staff/login` (`stall-01` / `kantina123`), then click **Authorize**
@@ -22,16 +24,14 @@ tags:
   - name: System
   - name: Auth
   - name: Catalog
-    description: Kantina's menu content with prices and stock from the ERP
+    description: Stalls and menus, with current prices and stock
   - name: Ordering
   - name: Reservations
   - name: Profile
   - name: Feedback
-    description: Student feedback, sent to Kantina CRM as tickets
+    description: Student feedback; each message is a ticket in the CRM module
   - name: Store console
     description: Staff only; limited to the staff member's own stall
-  - name: Integrations
-    description: Webhooks from the ERP/CRM, ERP sync, outbox and status
 
 components:
   securitySchemes:
@@ -39,11 +39,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    webhookSignature:
-      type: apiKey
-      in: header
-      name: X-Kantina-Signature
-      description: 't=<unix time>,v1=<hex HMAC-SHA256 of "<t>.<raw body>"> using the shared webhook secret'
   responses:
     Error:
       description: Error
@@ -316,8 +311,8 @@ components:
     Feedback:
       type: object
       properties:
-        id: { type: integer, example: 12 }
-        ref: { type: string, example: FB-12 }
+        id: { type: integer, example: 7 }
+        ticket_no: { type: string, example: TCK-0007 }
         order_ref: { type: string, nullable: true, example: KTN-90214 }
         stall: { type: object, nullable: true, properties: { id: { type: string }, name: { type: string } } }
         category: { type: string, enum: [order_issue, complaint, suggestion, praise] }
@@ -325,20 +320,10 @@ components:
         rating: { type: integer, minimum: 1, maximum: 5, nullable: true }
         message: { type: string }
         status: { type: string, enum: [open, in_progress, resolved] }
-        status_label: { type: string, example: Answered, description: 'Sent / Being looked at / Answered, or "Sending…" while the CRM has not received it yet' }
+        status_label: { type: string, example: Answered, description: 'Sent / Being looked at / Answered' }
         reply: { type: string, nullable: true }
-        ticket_no: { type: string, nullable: true, example: TCK-0007 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    WebhookEvent:
-      type: object
-      required: [id, event, data]
-      properties:
-        id: { type: string, example: evt_3f9a1c2b }
-        event: { type: string, example: stock.depleted }
-        source: { type: string, enum: [erp, crm] }
-        created_at: { type: string, format: date-time }
-        data: { type: object, additionalProperties: true }
 
 security:
   - bearerAuth: []
@@ -532,7 +517,7 @@ paths:
   /orders:
     post:
       tags: [Ordering]
-      summary: Check out the tray (one order per stall; synced to the ERP)
+      summary: Check out the tray (one order per stall; takes the stock and records the sales)
       requestBody:
         required: true
         content:
@@ -694,7 +679,7 @@ paths:
           content: { application/json: { schema: { type: object, properties: { feedback: { type: array, items: { $ref: '#/components/schemas/Feedback' } } } } } }
     post:
       tags: [Feedback]
-      summary: Send feedback (becomes a Kantina CRM ticket)
+      summary: Send feedback (becomes a ticket the canteen admin answers)
       requestBody:
         required: true
         content:
@@ -709,7 +694,7 @@ paths:
                 order_ref: { type: string, example: KTN-90214, description: One of my own orders }
       responses:
         '201':
-          description: Saved and queued for the CRM (`ticket_no` is null until the CRM has it)
+          description: Saved as a ticket (`ticket_no`, e.g. TCK-0007)
           content: { application/json: { schema: { type: object, properties: { feedback: { $ref: '#/components/schemas/Feedback' } } } } }
         '422': { description: Invalid input or not one of my orders }
   /seller/orders:
@@ -749,7 +734,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/SellerMenuItem' } } } } } } }
     post:
       tags: [Store console]
-      summary: Add an item (created in the ERP, described in Kantina)
+      summary: Add an item to my menu (gets a SKU and its opening stock)
       requestBody:
         required: true
         content:
@@ -767,11 +752,10 @@ paths:
                 type: { type: string, enum: [menu, addon] }
       responses:
         '201': { description: Created }
-        '502': { description: ERP not responding }
   /seller/menu/{sku}:
     patch:
       tags: [Store console]
-      summary: Edit price/stock/availability (ERP) or name/description/section (Kantina)
+      summary: Edit price, stock (recorded as a stock count), availability, name, description or section
       parameters: [ { name: sku, in: path, required: true, schema: { type: string } } ]
       requestBody:
         content:
@@ -779,7 +763,6 @@ paths:
             schema: { type: object, properties: { price: { type: number }, stock: { type: integer }, available: { type: boolean }, name: { type: string }, description: { type: string }, section: { type: string } } }
       responses:
         '200': { description: OK }
-        '502': { description: ERP not responding }
   /seller/tables:
     get:
       tags: [Store console]
@@ -811,11 +794,10 @@ paths:
   /seller/analytics:
     get:
       tags: [Store console]
-      summary: Revenue, orders, top items, peak hours (from the ERP)
+      summary: Revenue, orders, top items, peak hours (from the sales ledger)
       parameters: [ { name: range, in: query, schema: { type: integer, enum: [7, 30] } } ]
       responses:
         '200': { description: OK }
-        '502': { description: ERP not responding }
   /seller/stall:
     get:
       tags: [Store console]
@@ -873,45 +855,3 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { refund: { $ref: '#/components/schemas/SellerRefund' } } } } } }
         '404': { description: Not an order of my stall }
         '409': { description: 'no_refund_due or already_refunded', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-
-  /integrations/erp/webhook:
-    post:
-      tags: [Integrations]
-      summary: Receive ERP events (product.updated, stock.low, stock.depleted)
-      security: [ { webhookSignature: [] } ]
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/WebhookEvent' } } }
-      responses:
-        '200': { description: Processed (or duplicate) }
-        '401': { description: Invalid signature }
-  /integrations/crm/webhook:
-    post:
-      tags: [Integrations]
-      summary: Receive CRM events (ticket.updated)
-      security: [ { webhookSignature: [] } ]
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/WebhookEvent' } } }
-      responses:
-        '200': { description: Processed (or duplicate) }
-        '401': { description: Invalid signature }
-  /integrations/erp/sync:
-    post:
-      tags: [Integrations]
-      summary: Re-read every price and stock level from the ERP
-      responses:
-        '200': { description: Synced }
-        '502': { description: ERP not responding }
-  /integrations/outbox/retry:
-    post:
-      tags: [Integrations]
-      summary: Retry ERP messages waiting in the outbox
-      responses:
-        '200': { description: Results per message }
-  /integrations/status:
-    get:
-      tags: [Integrations]
-      summary: ERP health, outbox, webhook and email logs
-      responses:
-        '200': { description: OK }

@@ -1,16 +1,19 @@
 # Kantina API reference
 
-Three REST APIs, all JSON over HTTP:
+The **Kantina REST API** is used by the student app and the store console. JSON over HTTP.
 
-| System | Base URL (local XAMPP) | Auth |
-|---|---|---|
-| **Kantina API** (used by the student app and store console) | `http://localhost/IP-Project-Kantina-Group5/kantina/api` | Bearer token (JWT) from `/auth/login` |
-| **Kantina ERP API** | `…/erp/api/v1` | `X-Api-Key` header |
-| **Kantina CRM API** | `…/crm/api/v1` | `X-Api-Key` header |
-
-With `./dev.sh` the bases are `http://localhost:8000/api`, `http://localhost:8001/api/v1` and `http://localhost:8002/api/v1`.
+| | |
+|---|---|
+| Base URL (local XAMPP) | `http://localhost/IP-Project-Kantina-Group5/kantina/api` |
+| Base URL (`./dev.sh`) | `http://localhost:8000/api` |
+| Auth | Bearer token (JWT) from `/auth/login` or `/auth/staff/login` |
+| Interactive docs | `kantina/api/docs/` (Swagger UI) |
 
 From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds the base URL and token for you.
+
+The **ERP module** (stock, sales ledger, reports) and the **CRM module** (customers, feedback tickets) are internal parts of Kantina. The API uses them directly (e.g. `POST /orders` records the sale and takes the stock), and the canteen admin uses them on the **admin pages** (`kantina/admin/`, server-rendered PHP with a session login, not part of this JSON API). See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+External APIs Kantina calls: **Brevo** (email), **Google Identity Services** (`/auth/google`) and **goQR.me** (`/qr`).
 
 ---
 
@@ -29,10 +32,10 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/auth/me` | The signed-in user | Yes |
 | GET | `/stalls` | Stalls with open/closed status (filter `?category=`) | No |
 | GET | `/stalls/{id}` | One stall | No |
-| GET | `/stalls/{id}/menu` | A stall's menu grouped by section (Kantina content + ERP price/stock) | No |
+| GET | `/stalls/{id}/menu` | A stall's menu grouped by section, with current price and stock | No |
 | GET | `/menu-items/{sku}` | One menu item with its add-ons | No |
 | GET | `/pickup-slots` | Pickup times for a date and the stalls in the tray | No |
-| POST | `/orders` | Check out the tray (one order per stall, synced to the ERP) | Student |
+| POST | `/orders` | Check out the tray (one order per stall; takes the stock and records the sales) | Student |
 | GET | `/orders` | My orders (`?status=active` or `history`) | Student |
 | GET | `/orders/{ref}` | Order details + tracking timeline | Student |
 | POST | `/orders/{ref}/cancel` | Cancel before the stall starts cooking | Student |
@@ -47,125 +50,33 @@ From the browser, always go through `js/api.js` (`Api.get('/stalls')`). It adds 
 | GET | `/qr` | A real QR code for a reference (from the QR code API) | Yes |
 | GET | `/me` | Profile and stats | Student |
 | PATCH | `/me` | Update name, email or pickup alerts | Student |
-| POST | `/feedback` | Send feedback to the canteen (becomes a Kantina CRM ticket) | Student |
+| POST | `/feedback` | Send feedback to the canteen (becomes a ticket the admin answers) | Student |
 | GET | `/feedback` | My feedback, with the canteen's status and reply | Student |
 | GET | `/seller/orders` | Orders board for the staff member's stall | Staff |
 | PATCH | `/seller/orders/{id}/status` | Move an order: (paid →) preparing → ready → completed, or cancelled / not picked up | Staff |
 | GET | `/seller/menu` | The stall's menu with price and stock | Staff |
-| POST | `/seller/menu` | Add an item (created in the ERP, described in Kantina) | Staff |
-| PATCH | `/seller/menu/{sku}` | Edit price/stock/availability (ERP) or name/description/section (Kantina) | Staff |
+| POST | `/seller/menu` | Add an item (gets a SKU and its opening stock) | Staff |
+| PATCH | `/seller/menu/{sku}` | Edit price, stock count, availability, name, description or section | Staff |
 | GET | `/seller/tables` | Floor map and schedule for a day | Staff |
 | POST / DELETE | `/seller/tables/{code}/block` | Block / unblock a table slot | Staff |
-| GET | `/seller/analytics` | Revenue, orders, top items, peak hours from the ERP (`?range=7` or `30`) | Staff |
+| GET | `/seller/analytics` | Revenue, orders, top items, peak hours from the sales ledger (`?range=7` or `30`) | Staff |
 | GET | `/seller/stall` | The stall's settings: hours, prep time, description, "Closed today" | Staff |
 | PATCH | `/seller/stall` | Change those settings (name and photo stay with the canteen) | Staff |
 | GET | `/seller/refunds` | Cancelled paid orders: refunds still owed, and the ones done in the last 30 days | Staff |
 | POST | `/seller/refunds/{id}` | Mark an order's refund as done (optional note) | Staff |
-| POST | `/integrations/erp/webhook` | Receives ERP events (HMAC-signed) | Signature |
-| POST | `/integrations/crm/webhook` | Receives CRM events: `ticket.updated` (HMAC-signed) | Signature |
-| POST | `/integrations/erp/sync` | Re-read every price and stock level from the ERP | Staff |
-| POST | `/integrations/outbox/retry` | Retry ERP and CRM messages that are waiting | Staff |
-| GET | `/integrations/status` | ERP and CRM health, outbox, webhook and email logs | Staff |
 
-### Kantina ERP API (`/api/v1`, header `X-Api-Key`)
+### Admin pages (not JSON)
 
-| Method | Endpoint | Description |
+The canteen admin signs in at `kantina/admin/` with a Kantina account whose role is `admin` (demo `admin` / `kantina123`; 5 wrong passwords lock it for 10 minutes). Every form has a CSRF token.
+
+| Page | Module | What it does |
 |---|---|---|
-| GET | `/health` | Health check (no key needed) |
-| GET | `/products` | Item master: price, stock, availability (`?stall=`, `?low_stock=1`) |
-| GET | `/products/{sku}` | One product |
-| POST | `/products` | Create a product (SKU generated from the stall and name) |
-| PATCH | `/products/{sku}` | Update price, name, availability or set the stock count |
-| GET | `/products/{sku}/movements` | Stock movement history |
-| POST | `/stock-adjustments` | Restock or correct stock |
-| POST | `/sales-orders` | Record a sale and deduct stock (idempotent by `external_ref`; 409 if sold out) |
-| GET | `/sales-orders` | Sales ledger (filters: stall, status, channel, from, to) |
-| GET | `/sales-orders/{ref}` | One sales order with lines |
-| POST | `/sales-orders/{ref}/pay` | Mark paid (counts as revenue) |
-| POST | `/sales-orders/{ref}/cancel` | Cancel and return the stock |
-| GET | `/reports/sales` | Revenue/orders totals, by day, by hour, by channel |
-| GET | `/reports/top-items` | Best sellers |
-
-Webhooks sent to Kantina: `product.updated`, `stock.low`, `stock.depleted`.
-
-### Kantina CRM API (`/api/v1`, header `X-Api-Key`)
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | Health check (no key needed) |
-| GET | `/whoami` | Checks the API key and returns the calling client |
-| POST | `/orders` | A Kantina order was completed: add it to the customer's history (idempotent by `order_ref`) |
-| POST | `/tickets` | Create a feedback ticket from a student's feedback (idempotent by `external_ref`) |
-| GET | `/customers` | Customers, highest total spent first (`?q=` searches name, student ID and email) |
-| GET | `/customers/{kantina_user_id}` | One customer with their timeline and tickets |
-| GET | `/tickets` | Tickets, open first (`?status=open\|in_progress\|resolved`) |
-| GET | `/tickets/{ticket_no or external_ref}` | One ticket |
-| GET | `/reports/summary` | Customers, orders, tickets per status, average rating |
-
-Every route except `/health` needs the `X-Api-Key` header (`401 invalid_api_key` without it).
-
-#### The `customer` object
-Kantina sends it with every `POST`. The CRM creates the customer the first time and refreshes the name, student ID and email after that.
-```json
-"customer": { "kantina_user_id": 1, "student_id": "21-0942", "name": "Ana Reyes", "email": "ana.reyes@example.com" }
-```
-
-#### `POST /orders`
-```json
-// request
-{ "customer": { … }, "order_ref": "KTN-90214", "stall_id": "lolas-silog", "stall_name": "Lola's Silog",
-  "amount": 90, "completed_at": "2026-11-28T12:05:00+08:00" }
-// 200
-{ "customer": { "kantina_user_id": 1, "orders_count": 14, "total_spent": 1290 },
-  "duplicate": false }
-```
-Sending the same `order_ref` again returns `200` with the same customer and `"duplicate": true`. The order is not counted again. This holds even when two copies arrive at the same moment, because the CRM database has a unique key on the order.
-Errors: `422 validation_error` (e.g. missing `order_ref`, negative `amount`).
-
-#### `POST /tickets`
-```json
-// request
-{ "customer": { … }, "external_ref": "FB-12", "order_ref": "KTN-90214", "stall_id": "lolas-silog",
-  "category": "order_issue", "rating": 2, "message": "My rice was cold." }
-// 201 (new) or 200 (this external_ref was already sent)
-{ "ticket": { "ticket_no": "TCK-0007", "external_ref": "FB-12", "order_ref": "KTN-90214", "stall_id": "lolas-silog",
-              "category": "order_issue", "rating": 2, "message": "My rice was cold.", "status": "open", "reply": null,
-              "created_at": "…", "updated_at": "…", "resolved_at": null,
-              "customer": { "kantina_user_id": 1, "student_id": "21-0942", "name": "Ana Reyes" } } }
-```
-`category`: `order_issue`, `complaint`, `suggestion` or `praise`. `rating` (optional): 1–5. `message`: 3–2000 characters. `status`: `open` → `in_progress` → `resolved` (changed by an admin in the CRM).
-
-#### `GET /customers/{kantina_user_id}`
-```json
-{ "customer": { "kantina_user_id": 1, "student_id": "21-0942", "name": "Ana Reyes", "email": "…", "orders_count": 2,
-                "total_spent": 210, "first_order_at": "…", "last_order_at": "…", "created_at": "…" },
-  "interactions": [ { "type": "order_completed", "ref": "KTN-90180", "amount": 150, "note": "Lola's Silog", "created_at": "…" },
-                    { "type": "ticket", "ref": "TCK-0001", "amount": null, "note": "Order issue · KTN-90180", "created_at": "…" } ],
-  "tickets": [ { …Ticket without "customer"… } ] }
-```
-`404 customer_not_found` if Kantina never sent an order or feedback for that user.
-
-#### `GET /reports/summary`
-```json
-{ "customers": 3, "orders": 2, "revenue": 210,
-  "tickets": { "open": 1, "in_progress": 1, "resolved": 1 }, "average_rating": 3.5, "rated_tickets": 2 }
-```
-
-#### Webhooks the CRM sends to Kantina
-`POST <kantina>/api/integrations/crm/webhook`, signed like the ERP's (`X-Kantina-Signature`, HMAC-SHA256 with `crm.webhook_secret`). Kantina verifies the signature, ignores duplicate event ids, and logs every webhook on the integrations status page.
-
-| Event | When | `data` |
-|---|---|---|
-| `ticket.updated` | An admin replies to a ticket or changes its status | `{ "ticket": { "external_ref": "FB-12", "ticket_no": "TCK-0007", "status": "resolved", "reply": "Sorry about that! …" } }` → Kantina updates feedback `FB-12` and emails the reply |
-
-**What Kantina sends to the CRM** (through the outbox, retried with backoff if the CRM is offline):
-
-| Outbox event | When | CRM call |
-|---|---|---|
-| `crm.order.completed` (ref `CRM-KTN-…`) | the stall presses **Complete** | `POST /orders` with the order's subtotal as `amount` |
-| `crm.ticket.create` (ref `CRM-FB-…`) | a student sends feedback | `POST /tickets` with `external_ref` = `FB-<feedback id>`; the answer's `ticket_no` is saved on the feedback |
-
-Every webhook is saved first (`crm_webhook_deliveries`), so one that Kantina didn't accept can be resent from **CRM admin → Webhooks to Kantina**.
+| `index.php` Dashboard | both | revenue (today, last 7 days), needs restocking, latest sales, open tickets, top customers, recent emails |
+| `products.php` Products & stock | ERP | price, availability, reorder level; restock or remove stock; add an item; stock movement history per item |
+| `sales.php` Sales ledger | ERP | every sale (app orders and walk-in), filters, one sale with its lines |
+| `reports.php` Reports | ERP | revenue by day, top items, orders by hour, last 7 or 30 days, per stall |
+| `customers.php` Customers | CRM | search students; one customer with totals, timeline and tickets |
+| `tickets.php` Feedback tickets | CRM | tickets by status; reply and change status (resolving needs a reply); the student is emailed |
 
 ---
 
@@ -175,12 +86,9 @@ Every webhook is saved first (`crm_webhook_deliveries`), so one that Kantina did
 ```json
 { "error": { "code": "sold_out", "message": "Bangsilog is sold out today.", "fields": { "sku": "LS-BANGSILOG" } } }
 ```
-`message` is written for the user, so show it in a toast. Common statuses: `401` not signed in, `403` wrong role, `404` not found, `409` conflict (sold out, slot full, table taken, wrong order step), `422` invalid input (`fields` says which), `502` the ERP is not responding.
+`message` is written for the user, so show it in a toast. Common statuses: `401` not signed in, `403` wrong role, `404` not found, `409` conflict (sold out, slot full, table taken, wrong order step), `422` invalid input (`fields` says which), `429` too many wrong passwords, `502` an external API (Google, goQR.me) is not responding.
 
 **Money** is a number in pesos (`85`, `99.5`). **Times** are `"HH:MM"` 24-hour (`"13:00"`); `label` fields hold display text. **Dates** are `"YYYY-MM-DD"` and timestamps are ISO-8601 with `+08:00`.
-
-**Webhook signatures**: header `X-Kantina-Signature: t=<unix time>,v1=<HMAC-SHA256 hex of "<t>.<raw body>">` using the shared secret. Requests older than 5 minutes or with a wrong signature get `401`.
-
 ---
 
 ## Auth
@@ -298,13 +206,13 @@ Body: `{ "credential": "<Google ID token>" }`. Kantina checks the token with Goo
 // 201
 { "checkout": Checkout }
 ```
-The server recalculates every price and checks stock in the ERP before saying yes. Errors:
+The server recalculates every price and checks the stock before saying yes. The checkout, its orders, their sales in the ledger and the stock they take are saved in **one transaction**, so a sold-out item means nothing is saved. Errors:
 - `409 sold_out`: `fields.sku` is the item. The tray was not charged, so remove the item or lower the quantity.
 - `409 slot_unavailable` / `slot_full`: pick another pickup time.
 - `409 stall_closed`, `409 not_available`, `422 invalid_addon`.
 - `409 reservation_mismatch`: the table reservation isn't active, is for another day, or the pickup time doesn't fit it. Food for a table is picked up from **30 minutes before to 15 minutes after** the table time; once the student has checked in, until 15 minutes before the table time ends (`pickup_window` on the Reservation). The message says which times work, e.g. "Your table T-12 is at 12 PM, so pick up your food between 11:30 AM and 12:15 PM, or remove the table to order for takeout."
 
-GCash orders stay `pending` until `POST /payments/{ref}/confirm`. **Counter orders are paid when picked up** (like cash on delivery): the stall can start cooking right away, and the order is marked paid (also in the ERP) when the stall completes it. Counter orders have **no service fee** (`service_fee: 0`). Unpaid GCash checkouts are cancelled automatically after 15 minutes (checked whenever orders are read, including the tracking page).
+GCash orders stay `pending` until `POST /payments/{ref}/confirm`. **Counter orders are paid when picked up** (like cash on delivery): the stall can start cooking right away, and the order (and its sale in the ledger) is marked paid when the stall completes it. Counter orders have **no service fee** (`service_fee: 0`). Unpaid GCash checkouts are cancelled automatically after 15 minutes (checked whenever orders are read, including the tracking page).
 
 **Checkout** (also returned by `GET /checkouts/{ref}`):
 ```json
@@ -343,11 +251,11 @@ Errors:
 `status`:
 - GCash: `pending` → `paid` → `preparing` → `ready` → `completed`
 - Counter: `pending` → `preparing` → `ready` → `completed` (paid at that moment)
-- `cancelled` (by the stall from `pending`, `paid` or `preparing`; by the student from `pending` or `paid`; or at any point before pickup if the ERP refuses the order later), or `unclaimed`: the food was ready but never picked up. A stall can close it 30 minutes after the pickup time, and anything still ready at the end of the pickup day closes by itself. No refund (the food was made), no loyalty points. If the student turns up later that day, the stall can still complete it (`unclaimed → completed`, pickup day only).
+- `cancelled` (by the stall from `pending`, `paid` or `preparing`; by the student from `pending` or `paid`; or when an unpaid GCash order expires), or `unclaimed`: the food was ready but never picked up. A stall can close it 30 minutes after the pickup time, and anything still ready at the end of the pickup day closes by itself. No refund and no stock back (the food was made). If the student turns up later that day, the stall can still complete it (`unclaimed → completed`, pickup day only).
 
-Counter orders have `pay_at_pickup: true` until they are paid, and their `progress.total` is 4 (placed, preparing, ready, paid and picked up) instead of 5. When the stall cancels an order, the 15-minute GCash payment window runs out, or the ERP refuses the order after it was placed (it was offline at the time), the student gets an email with the reason and the refund if one is owed. No email when they cancel it themselves, or when the order is refused while they are placing it (they see the error right away).
+Counter orders have `pay_at_pickup: true` until they are paid, and their `progress.total` is 4 (placed, preparing, ready, paid and picked up) instead of 5. When the stall cancels an order or the 15-minute GCash payment window runs out, the student gets an email with the reason and the refund if one is owed. No email when they cancel it themselves. Every cancellation puts the order's stock back.
 
-**Refunds.** When an order is cancelled after it was paid (by the student, the stall, or because the ERP ran out of stock), it gets a `refund`:
+**Refunds.** When an order is cancelled after it was paid (by the student or the stall), it gets a `refund`:
 ```json
 "refund_due": true,
 "refund": { "status": "due", "amount": 105, "refunded_at": null, "note": null,
@@ -438,7 +346,7 @@ Send any of `{ "name": "…", "email": "…", "notify_ready": false }` → `{ "u
 ### `GET /qr?data=KTN-90214`
 For any signed-in user. Returns a real QR code for a reference: order (`KTN-…`), checkout (`CHK-…`), reservation (`RSV-…`) or student ID.
 ```json
-{ "data": "KTN-90214", "content": "https://kantina-g5.dcism.org/seller/scan.html?ref=KTN-90214",
+{ "data": "KTN-90214", "content": "https://kantina.dcism.org/seller/scan.html?ref=KTN-90214",
   "image": "data:image/svg+xml;base64,PD94bWwg…", "cached": false }
 ```
 - The first time, Kantina asks the **goQR.me QR code API** (`https://api.qrserver.com/v1/create-qr-code/?data=…&format=svg`) and keeps the picture in `kv_store`. After that it answers from its own copy (`"cached": true`).
@@ -447,7 +355,7 @@ For any signed-in user. Returns a real QR code for a reference: order (`KTN-…`
 - The QR API not answering (and no copy yet) → `502 qr_unavailable`; the pages then show the reference as text.
 - Used on the receipt, tracking, reservation-confirmed and Profile → Show ID pages (`js/qr.js`).
 
-## Feedback (Kantina CRM tickets)
+## Feedback (tickets in the CRM module)
 
 ### `POST /feedback`
 ```json
@@ -457,19 +365,19 @@ For any signed-in user. Returns a real QR code for a reference: order (`KTN-…`
 { "feedback": Feedback }
 ```
 `category`: `order_issue`, `complaint`, `suggestion` or `praise`. `message`: 3–2000 characters.
-Saved together with an outbox message (`crm.ticket.create`) in one transaction, then sent to the CRM right away. If the CRM is offline, `ticket_no` is `null` and `status_label` is `"Sending…"` until the outbox delivers it.
+The feedback is a ticket straight away (`ticket_no`, e.g. `TCK-0007` for feedback #7), listed on the admin pages (Feedback tickets).
 Errors: `422 validation_error` (e.g. someone else's `order_ref`).
 
 ### `GET /feedback` → `{ "feedback": [Feedback] }` (newest first)
 
 **Feedback**
 ```json
-{ "id": 12, "ref": "FB-12", "order_ref": "KTN-90214", "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
+{ "id": 7, "ticket_no": "TCK-0007", "order_ref": "KTN-90214", "stall": { "id": "lolas-silog", "name": "Lola's Silog" },
   "category": "order_issue", "category_label": "Problem with an order", "rating": 2, "message": "My rice was cold.",
   "status": "resolved", "status_label": "Answered",          // open = "Sent", in_progress = "Being looked at"
-  "reply": "Sorry about that! …", "ticket_no": "TCK-0007", "created_at": "…", "updated_at": "…" }
+  "reply": "Sorry about that! …", "created_at": "…", "updated_at": "…" }
 ```
-The CRM's reply and status arrive with the `ticket.updated` webhook. A new reply also emails the student (`feedback_reply`).
+The canteen admin replies and changes the status on the admin pages; a ticket can only be resolved with a reply. A new reply also emails the student (`feedback_reply`).
 
 ---
 
@@ -497,7 +405,7 @@ Includes orders completed today (`status: "completed"`) so the board can show th
 |---|---|---|
 | `"preparing"` | **Start** | `paid`, or `pending` for a counter order (`can_start`) |
 | `"ready"` | **Mark ready** (emails the student) | `preparing`: any order, in any order |
-| `"completed"` | **Complete** / for an unpaid counter order **Paid and picked up**: also records the payment in Kantina and the ERP | `ready` |
+| `"completed"` | **Complete** / for an unpaid counter order **Paid and picked up**: also records the payment (order and sale) | `ready` |
 | `"cancelled"` | **Cancel** (emails the student; a paid order gets a refund) | `pending`, `paid`, `preparing` (`can_cancel`) |
 | `"unclaimed"` | **Not picked up** | `ready`, from 30 minutes after the pickup time (`can_mark_unclaimed`) |
 | `"paid"` | **Accept** (old flow: take the cash first) | `pending` counter order (`can_accept`) |
@@ -512,10 +420,10 @@ Errors: wrong order of steps → `409 invalid_transition`; starting or accepting
 ```
 ### `POST /seller/menu`
 `{ "name": "Bistek with rice", "price": 95, "stock": 10, "available": true, "description": "…", "section": "Ulam" }` → `201 { "item": … }`.
-The SKU is generated by the ERP (e.g. `LS-BISTEK-WITH-RICE`).
+The SKU is generated from the stall and the name (e.g. `LS-BISTEK-WITH-RICE`), and the opening stock is recorded in the stock history.
 ### `PATCH /seller/menu/{sku}`
 Any of `{ "price": 99, "stock": 12, "available": false, "name": "…", "description": "…", "section": "…" }` → `{ "item": … }`.
-If the ERP is offline and the edit includes a price, stock, availability or name → `502`, and nothing is saved.
+`stock` is the new count: the difference is recorded in the stock history as a count (`adjustment`). It is ignored for made-to-order items.
 
 ### `GET /seller/tables?date=2026-11-28`
 ```json
@@ -539,14 +447,14 @@ Slot `status`:
 
 ### `GET /seller/analytics?range=7`
 ```json
-{ "stall": { … }, "range": 7, "from": "2026-11-22", "to": "2026-11-28", "source": "erp",
+{ "stall": { … }, "range": 7, "from": "2026-11-22", "to": "2026-11-28", "source": "ledger",
   "revenue": 20982, "orders": 172, "avg_ticket": 122,
   "by_day": [ { "date": "2026-11-22", "label": "Sat", "revenue": 3804, "orders": 31 }, … ],
   "by_channel": { "kantina": { "orders": 3, "revenue": 350 }, "walk_in": { "orders": 169, "revenue": 20632 } },
   "top_items": [ { "name": "Tapsilog", "qty": 67, "revenue": 5695 }, … ],
   "peak_hours": [ { "label": "12:00–13:00", "hour": 12, "orders": 44, "share": 26 }, … ] }
 ```
-Numbers come from the ERP sales ledger (paid sales only), covering both Kantina app orders and walk-in counter sales.
+Numbers come from the sales ledger (ERP module, paid sales only), covering both Kantina app orders and walk-in counter sales.
 
 ### `GET /seller/stall`
 Always the signed-in staff member's **own** stall: there is no stall id in the URL, so one stall can't read or change another.

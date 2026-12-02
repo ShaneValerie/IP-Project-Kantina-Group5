@@ -6,9 +6,6 @@
  *   1. defaults in <app>/config.php
  *   2. <app>/config.local.php   (not in git — passwords, secrets, live URLs)
  *   3. environment variables    (used by dev.sh)
- *
- * NOTE: api/lib/ is identical in kantina/, erp/ and crm/ so each app can be
- * deployed on its own. Edit it in kantina/api/lib and run `php tools/sync-lib.php`.
  */
 final class Config
 {
@@ -28,7 +25,7 @@ final class Config
         $env = [
             'DB_HOST' => 'db.host', 'DB_PORT' => 'db.port', 'DB_USER' => 'db.user', 'DB_PASS' => 'db.pass',
             strtoupper($appName) . '_DB' => 'db.name',
-            'KANTINA_URL' => 'urls.kantina', 'ERP_URL' => 'urls.erp', 'CRM_URL' => 'urls.crm',
+            'KANTINA_URL' => 'urls.kantina',
             'BREVO_API_KEY' => 'email.brevo_api_key',
             'GOOGLE_CLIENT_ID' => 'google.client_id',
             'GOOGLE_TOKENINFO_URL' => 'google.tokeninfo_url',
@@ -66,9 +63,9 @@ final class Config
     }
 
     /**
-     * Public base URL of an app ('kantina', 'erp' or 'crm'), without trailing slash.
-     * Uses urls.<app> from the config; if empty, assumes the apps are sibling
-     * folders on the same host (the default XAMPP htdocs layout).
+     * Public base URL of the app ('kantina'), without trailing slash.
+     * Uses urls.kantina from the config; if empty, works it out from the
+     * request (e.g. http://localhost/<project folder>/kantina on XAMPP).
      */
     public static function url(string $app): string
     {
@@ -79,7 +76,7 @@ final class Config
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
         // Every PHP entry point is one folder below its app (api/index.php, admin/*.php), so
-        // /<root>/<app>/api/index.php -> <root> is the folder that holds kantina/, erp/ and crm/.
+        // /<root>/<app>/api/index.php -> <root> is the folder that holds kantina/.
         $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
         if ($script !== '' && substr_count($script, '/') >= 3) {
             $root = str_replace('\\', '/', dirname(dirname(dirname($script))));

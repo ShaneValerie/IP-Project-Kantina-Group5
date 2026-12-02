@@ -1,7 +1,6 @@
 <?php
 require __DIR__ . '/_init.php';
-$admin = require_login();
-$actor = 'admin:' . $admin['username'];
+require_login();
 $names = stall_names();
 $stall = isset($_GET['stall'], $names[$_GET['stall']]) ? $_GET['stall'] : null;
 $back = 'products.php' . ($stall ? '?stall=' . urlencode($stall) : '');
@@ -11,41 +10,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $sku = (string) ($_POST['sku'] ?? '');
     if ($action === 'update') {
-        attempt(fn() => Inventory::update($sku, [
+        attempt(fn() => Erp::updateProduct($sku, [
             'price' => $_POST['price'] ?? null,
             'reorder_level' => $_POST['reorder_level'] ?? null,
             'is_active' => isset($_POST['is_active']),
-        ], $actor), "Saved $sku. Kantina was notified.");
+        ], actor()), "Saved $sku. Students see the change right away.");
     } elseif ($action === 'restock') {
-        attempt(fn() => Inventory::adjust([
-            'sku' => $sku,
-            'qty_change' => $_POST['qty_change'] ?? 0,
-            'note' => $_POST['note'] ?? null,
-        ], $actor), "Stock updated for $sku.");
+        attempt(fn() => Erp::adjustStock($sku, (int) ($_POST['qty_change'] ?? 0), 'Restock from the admin pages', actor()), "Stock updated for $sku.");
     } elseif ($action === 'create') {
-        attempt(fn() => Inventory::create([
-            'stall_code' => $_POST['stall_code'] ?? '',
+        attempt(fn() => Erp::createProduct([
+            'stall_id' => $_POST['stall_id'] ?? '',
             'name' => $_POST['name'] ?? '',
             'type' => $_POST['type'] ?? 'menu',
             'price' => $_POST['price'] ?? '',
             'stock' => $_POST['stock'] ?? 0,
             'track_stock' => isset($_POST['track_stock']),
             'reorder_level' => $_POST['reorder_level'] ?? 5,
-        ], $actor), 'Product added — it now shows in Kantina. Stall staff can add a description in the store console.');
+        ], actor()), 'Item added — students can order it now. Stall staff can add a description in the store console.');
     }
-    redirect($back . (isset($_POST['sku']) ? '#' . rawurlencode($sku) : ''));
+    redirect($back . ($sku !== '' ? '#' . rawurlencode($sku) : ''));
 }
 
-$products = Inventory::list(['stall' => $stall]);
+$products = Db::all(
+    'SELECT * FROM menu_items' . ($stall ? ' WHERE stall_id = ?' : '') . ' ORDER BY stall_id, type, sort_order, sku',
+    $stall ? [$stall] : []
+);
 $historySku = $_GET['history'] ?? null;
-$history = $historySku ? Inventory::movements($historySku, 30) : [];
+$history = $historySku ? Erp::movements($historySku, 30) : [];
 
 layout_start('Products & stock', 'products');
 ?>
 <div class="page-head">
   <div>
     <h1>Products &amp; stock</h1>
-    <div class="muted">Prices, stock and availability here are what students see in Kantina.</div>
+    <div class="muted">Prices, stock and availability here are what students see in the app.</div>
   </div>
 </div>
 
@@ -58,12 +56,12 @@ layout_start('Products & stock', 'products');
 
 <div class="card">
   <details>
-    <summary>Add a product</summary>
+    <summary>Add an item</summary>
     <form method="post" style="margin-top:14px;">
       <?= csrf_field() ?><input type="hidden" name="action" value="create">
       <div class="form-row">
         <div><label for="n-stall">Stall</label>
-          <select id="n-stall" name="stall_code" required>
+          <select id="n-stall" name="stall_id" required>
             <?php foreach ($names as $code => $name): ?><option value="<?= h($code) ?>"<?= $stall === $code ? ' selected' : '' ?>><?= h($name) ?></option><?php endforeach; ?>
           </select></div>
         <div><label for="n-name">Name</label><input type="text" id="n-name" name="name" required maxlength="80"></div>
@@ -73,7 +71,7 @@ layout_start('Products & stock', 'products');
         <div><label for="n-stock">Opening stock</label><input type="number" id="n-stock" name="stock" min="0" value="0"></div>
         <div><label for="n-reorder">Reorder at</label><input type="number" id="n-reorder" name="reorder_level" min="0" value="5"></div>
         <div><label class="check"><input type="checkbox" name="track_stock" checked> Track stock</label></div>
-        <div><button class="btn" type="submit">Add product</button></div>
+        <div><button class="btn" type="submit">Add item</button></div>
       </div>
     </form>
   </details>
@@ -94,7 +92,7 @@ layout_start('Products & stock', 'products');
       <tr id="<?= h($p['sku']) ?>">
         <td class="small nowrap"><a href="?<?= h(http_build_query(array_filter(['stall' => $stall, 'history' => $p['sku']]))) ?>#history"><?= h($p['sku']) ?></a></td>
         <td><?= h($p['name']) ?><?= $p['type'] === 'addon' ? ' <span class="badge gray">add-on</span>' : '' ?></td>
-        <?php if (!$stall): ?><td class="muted"><?= h($names[$p['stall_code']] ?? $p['stall_code']) ?></td><?php endif; ?>
+        <?php if (!$stall): ?><td class="muted"><?= h($names[$p['stall_id']] ?? $p['stall_id']) ?></td><?php endif; ?>
         <td class="num"><input class="inline" form="<?= h($form) ?>" type="number" name="price" min="0" step="0.01" value="<?= h(money($p['price'])) ?>" aria-label="Price of <?= h($p['name']) ?>"></td>
         <td class="num">
           <?php if (!$track): ?><span class="badge gray" title="Made to order">n/a</span>
@@ -113,7 +111,6 @@ layout_start('Products & stock', 'products');
             <form id="<?= h($rform) ?>" method="post" style="display:flex;gap:6px;align-items:center;">
               <?= csrf_field() ?><input type="hidden" name="action" value="restock"><input type="hidden" name="sku" value="<?= h($p['sku']) ?>">
               <input class="inline" type="number" name="qty_change" placeholder="+10" required aria-label="Quantity to add for <?= h($p['name']) ?>">
-              <input type="hidden" name="note" value="Restock from ERP admin">
               <button class="btn small secondary" type="submit">Apply</button>
             </form>
           <?php endif; ?>
@@ -121,7 +118,7 @@ layout_start('Products & stock', 'products');
       </tr>
     <?php endforeach; ?>
   </table>
-  <p class="small muted">Positive numbers add stock (restock), negative numbers remove it (spoilage, count corrections). Every change is recorded as a stock movement and pushed to Kantina by webhook.</p>
+  <p class="small muted">Positive numbers add stock (restock), negative numbers remove it (spoilage, count corrections). Every change is recorded as a stock movement; click a SKU to see its history.</p>
 </div>
 
 <?php if ($historySku): ?>

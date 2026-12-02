@@ -1,8 +1,8 @@
-/* Admin pages for Kantina ERP / Kantina CRM (same file, different --accent) */
+/* Kantina admin pages (ERP module: stock, sales, reports · CRM module: customers, feedback tickets) */
 :root{
-  --accent:#6B3FA0;          /* CRM purple (the ERP uses blue) */
-  --accent-deep:#4E2C78;
-  --accent-tint:#F1EAF8;
+  --accent:#015E2F;          /* Kantina green */
+  --accent-deep:#014A25;
+  --accent-tint:#E7F0EA;
   --ink:#16202B;
   --ink-soft:#5B6775;
   --ink-faint:#8C96A3;
@@ -114,11 +114,11 @@ details summary{ cursor:pointer; color:var(--accent); font-weight:600; }
 }
 .nowrap{ white-space:nowrap; }
 
-/* CRM */
+/* Customers and feedback tickets (CRM module) */
 .stars{ color:#C98A00; letter-spacing:1px; white-space:nowrap; }
 .timeline{ list-style:none; margin:0; padding:0; }
 .timeline li{ display:flex; gap:12px; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--line); }
 .timeline li:last-child{ border-bottom:0; }
 .message{ white-space:pre-wrap; background:#F7F8FA; border-radius:8px; padding:12px; margin:0 0 12px; }
 tr.clickable{ cursor:pointer; }
-tr.clickable:hover td{ background:#FAF7FD; }
+tr.clickable:hover td{ background:#F4F8F5; }

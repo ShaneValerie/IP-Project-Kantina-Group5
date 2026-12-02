@@ -55,7 +55,7 @@
 
       <h2 class="section-title">Revenue by day</h2>
       <div class="chart-frame" id="chart-frame" role="img" aria-label="Revenue by day bar chart"></div>
-      <p class="chart-caption" id="chart-caption">Source: Kantina ERP sales ledger</p>
+      <p class="chart-caption" id="chart-caption">Source: sales ledger (app orders and walk-in sales)</p>
 
       <div class="summary-row">
         <div class="summary-card">
@@ -136,7 +136,7 @@
     });
     chartFrame.setAttribute("aria-label",
       `Revenue by day, ${data.from} to ${data.to}. Highest day ${Fmt.peso(max)}.`);
-    chartCaption.textContent = `${data.from} to ${data.to} · Source: Kantina ERP sales ledger`;
+    chartCaption.textContent = `${data.from} to ${data.to} · Source: sales ledger (app orders and walk-in sales)`;
 
     topItemsEl.innerHTML = listRows(data.top_items, row => [row.name, `${row.qty} sold`]);
     peakHoursEl.innerHTML = listRows(data.peak_hours, row => [row.label, `${row.share}%`]);

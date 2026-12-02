@@ -4,10 +4,10 @@ require_login();
 $names = stall_names();
 $stall = isset($_GET['stall'], $names[$_GET['stall']]) ? $_GET['stall'] : null;
 $days = in_array((int) ($_GET['days'] ?? 7), [7, 30], true) ? (int) ($_GET['days'] ?? 7) : 7;
-[$from, $to] = Reports::range($_GET['from'] ?? null, $_GET['to'] ?? null, $days);
+[$from, $to] = Erp::range($_GET['from'] ?? null, $_GET['to'] ?? null, $days);
 
-$sales = Reports::sales($stall, $from, $to);
-$top = Reports::topItems($stall, $from, $to, 8);
+$sales = Erp::salesReport($stall, $from, $to);
+$top = Erp::topItems($stall, $from, $to, 8);
 $max = max(array_map(fn($d) => $d['revenue'], $sales['by_day'])) ?: 1;
 $hourMax = max(array_map(fn($h) => $h['orders'], $sales['by_hour']) ?: [1]) ?: 1;
 $topMax = $top ? max(array_column($top, 'qty')) : 1;
@@ -17,7 +17,7 @@ layout_start('Reports', 'reports');
 <div class="page-head">
   <div>
     <h1>Sales report</h1>
-    <div class="muted"><?= h(date('M j', strtotime($from))) ?> – <?= h(date('M j, Y', strtotime($to))) ?> · <?= $stall ? h($names[$stall]) : 'All stalls' ?> · paid orders only</div>
+    <div class="muted"><?= h(date('M j', strtotime($from))) ?> – <?= h(date('M j, Y', strtotime($to))) ?> · <?= $stall ? h($names[$stall]) : 'All stalls' ?> · paid sales only</div>
   </div>
   <form class="filters" method="get">
     <div class="field"><label for="stall">Stall</label>

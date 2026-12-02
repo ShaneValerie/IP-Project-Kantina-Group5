@@ -1,28 +1,26 @@
 <?php
 /**
- * Writes config.local.php for kantina/, erp/ and crm/ with MATCHING random
- * secrets (API keys and webhook secrets must be identical on both sides).
- * Use it once when deploying, then upload each app's config.local.php.
+ * Writes kantina/config.local.php with a new random login secret, for
+ * deploying. Use it once on the server (or in a separate copy of the repo),
+ * then keep the file private.
  *
  *   php tools/make-config.php \
  *     --kantina-url=https://kantina.example.edu.ph \
- *     --erp-url=https://kantina-erp.example.edu.ph \
- *     --crm-url=https://kantina-crm.example.edu.ph \
- *     --db-host=localhost --db-user=myuser --db-pass=mypass \
- *     [--kantina-db=kantina --erp-db=kantina_erp --crm-db=kantina_crm | --single-db=mydb] \
+ *     --db-host=localhost --db-name=mydb --db-user=myuser --db-pass=mypass \
  *     [--brevo-key=xkeysib-... --from-email=you@example.com] \
- *     [--google-client-id=1234-abc.apps.googleusercontent.com --google-domain=usc.edu.ph] [--force]
+ *     [--google-client-id=1234-abc.apps.googleusercontent.com --google-domain=usc.edu.ph] [--force] [--debug]
  *
+ * --brevo-key and --from-email turn on real emails (see docs/DEPLOYMENT.md).
  * --google-client-id turns on "Sign in with Google" (see docs/TESTING.md Part F2).
  * --google-domain accepts only Google accounts from that school domain (leave it out = any account).
- *
- * One subdomain with folders? Use --kantina-url=https://x.edu.ph/kantina etc.
+ * --kantina-db is accepted as another name for --db-name.
  */
 if (PHP_SAPI !== 'cli') {
     exit("Run from the command line.\n");
 }
-$o = getopt('', ['kantina-url:', 'erp-url:', 'crm-url:', 'db-host:', 'db-port:', 'db-user:', 'db-pass::', 'kantina-db:', 'erp-db:', 'crm-db:', 'single-db:', 'brevo-key:', 'from-email:', 'google-client-id:', 'google-domain:', 'force', 'debug']);
-foreach (['kantina-url', 'erp-url', 'crm-url', 'db-user'] as $required) {
+date_default_timezone_set('Asia/Manila');
+$o = getopt('', ['kantina-url:', 'db-host:', 'db-port:', 'db-name:', 'kantina-db:', 'db-user:', 'db-pass::', 'brevo-key:', 'from-email:', 'google-client-id:', 'google-domain:', 'force', 'debug']);
+foreach (['kantina-url', 'db-user'] as $required) {
     if (empty($o[$required])) {
         fwrite(STDERR, "Missing --$required (see the comment at the top of this file).\n");
         exit(1);
@@ -45,76 +43,41 @@ if ($googleDomain !== '' && $googleId === '') {
     exit(1);
 }
 
-$root = dirname(__DIR__);
-$secret = fn() => bin2hex(random_bytes(24));
-$s = [
-    'jwt' => $secret(),
-    'erp_key' => 'erp_' . $secret(),
-    'erp_hook' => $secret(),
-    'crm_key' => 'crm_' . $secret(),
-    'crm_hook' => $secret(),
-];
-$urls = [
-    'kantina' => rtrim($o['kantina-url'], '/'),
-    'erp' => rtrim($o['erp-url'], '/'),
-    'crm' => rtrim($o['crm-url'], '/'),
-];
-$single = $o['single-db'] ?? null;
-$db = fn(string $name) => [
-    'host' => $o['db-host'] ?? 'localhost',
-    'port' => (int) ($o['db-port'] ?? 3306),
-    'name' => $single ?? $name,
-    'user' => $o['db-user'],
-    'pass' => isset($o['db-pass']) && $o['db-pass'] !== false ? (string) $o['db-pass'] : '',
-];
-$debug = isset($o['debug']);
-
-$configs = [
-    'kantina' => [
-        'debug' => $debug,
-        'db' => $db($o['kantina-db'] ?? 'kantina'),
-        'urls' => $urls,
-        'jwt_secret' => $s['jwt'],
-        'erp' => ['api_key' => $s['erp_key'], 'webhook_secret' => $s['erp_hook']],
-        'crm' => ['api_key' => $s['crm_key'], 'webhook_secret' => $s['crm_hook']],
-        'email' => [
-            'brevo_api_key' => $o['brevo-key'] ?? '',
-            'from_email' => $o['from-email'] ?? '',
-            'from_name' => 'Kantina',
-        ],
-        'google' => [
-            'client_id' => $googleId,           // '' = the Google button stays hidden
-            'allowed_domain' => $googleDomain,  // '' = any Google account
-        ],
+$url = rtrim($o['kantina-url'], '/');
+$config = [
+    'debug' => isset($o['debug']),
+    'db' => [
+        'host' => $o['db-host'] ?? 'localhost',
+        'port' => (int) ($o['db-port'] ?? 3306),
+        'name' => $o['db-name'] ?? $o['kantina-db'] ?? 'kantina',
+        'user' => $o['db-user'],
+        'pass' => isset($o['db-pass']) && $o['db-pass'] !== false ? (string) $o['db-pass'] : '',
     ],
-    'erp' => [
-        'debug' => $debug,
-        'db' => $db($o['erp-db'] ?? 'kantina_erp'),
-        'urls' => $urls,
-        'api_keys' => ['kantina' => $s['erp_key']],
-        'webhook_secret' => $s['erp_hook'],
+    'urls' => ['kantina' => $url],
+    'jwt_secret' => bin2hex(random_bytes(24)),
+    'email' => [
+        'brevo_api_key' => $o['brevo-key'] ?? '',
+        'from_email' => $o['from-email'] ?? '',
+        'from_name' => 'Kantina',
     ],
-    'crm' => [
-        'debug' => $debug,
-        'db' => $db($o['crm-db'] ?? 'kantina_crm'),
-        'urls' => $urls,
-        'api_keys' => ['kantina' => $s['crm_key']],
-        'webhook_secret' => $s['crm_hook'],
+    'google' => [
+        'client_id' => $googleId,           // '' = the Google button stays hidden
+        'allowed_domain' => $googleDomain,  // '' = any Google account
     ],
 ];
 
-foreach ($configs as $app => $config) {
-    $file = "$root/$app/config.local.php";
-    if (is_file($file) && !isset($o['force'])) {
-        fwrite(STDERR, "$app/config.local.php already exists — use --force to overwrite.\n");
-        exit(1);
-    }
-    $php = "<?php\n// Generated by tools/make-config.php on " . date('Y-m-d H:i') . ". Keep this file private (it is ignored by Git).\nreturn " . var_export($config, true) . ";\n";
-    file_put_contents($file, $php);
-    echo "✓ wrote $app/config.local.php\n";
+$file = dirname(__DIR__) . '/kantina/config.local.php';
+if (is_file($file) && !isset($o['force'])) {
+    fwrite(STDERR, "kantina/config.local.php already exists — use --force to overwrite.\n");
+    exit(1);
 }
-echo "\nUpload each app folder together with its config.local.php.\n";
-echo "The ERP and CRM keys/secrets in the three files match each other — don't edit just one of them.\n";
+$php = "<?php\n// Generated by tools/make-config.php on " . date('Y-m-d H:i') . ". Keep this file private (it is ignored by Git).\nreturn " . var_export($config, true) . ";\n";
+file_put_contents($file, $php);
+echo "✓ wrote kantina/config.local.php\n";
+echo "\nUpload it together with the rest of the kantina/ folder.\n";
+echo $config['email']['brevo_api_key'] !== ''
+    ? "Emails: on (Brevo).\n"
+    : "Emails: only logged (add --brevo-key=… --from-email=… to send them).\n";
 echo $googleId !== ''
-    ? "Sign in with Google: on" . ($googleDomain !== '' ? " (only @$googleDomain accounts)" : '') . ". Add {$urls['kantina']} to the Client ID's Authorized JavaScript origins.\n"
+    ? "Sign in with Google: on" . ($googleDomain !== '' ? " (only @$googleDomain accounts)" : '') . ". Add $url to the Client ID's Authorized JavaScript origins.\n"
     : "Sign in with Google: off (add --google-client-id=… to turn it on).\n";

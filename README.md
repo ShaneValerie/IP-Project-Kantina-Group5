@@ -3,34 +3,33 @@
 **Campus canteen pre-ordering and table reservation system** for the Lawrence Bunzel Canteen, University of San Carlos.
 IT 3206N Integrative Programming — final project, Group 5.
 
-Students order ahead from several stalls in one cart, choose a pickup time, pay (demo GCash or at the counter), track their order live and reserve tables. Stall staff run their orders, menu, tables and sales from the store console.
+Students order ahead from several stalls in one cart, choose a pickup time, pay (demo GCash or at the counter), track their order live and reserve tables. Stall staff run their orders, menu, tables and sales from the store console. The canteen admin manages stock, sales and customer feedback on the admin pages.
 
-Kantina is made of **three separate systems that talk to each other over REST APIs and webhooks**:
+Kantina is **one PHP app with one MySQL database**, made of:
 
-| App | Folder | What it owns | Database |
-|---|---|---|---|
-| **Kantina** (student app + store console + REST API) | `kantina/` | users, orders, pickup slots, tables & reservations, payments, notifications, menu content (stalls, descriptions, photos) | `kantina` |
-| **Kantina ERP** (inventory & sales ledger) | `erp/` | item master (SKU, price, stock), stock movements, sales orders, sales reports | `kantina_erp` |
-| **Kantina CRM** (customer relationship management) | `crm/` | customer records, order history, feedback tickets | `kantina_crm` |
+| Part | Where | What it does |
+|---|---|---|
+| **Student app** | `kantina/*.html` | browse stalls, order, pay, track, reserve tables, feedback |
+| **Store console** | `kantina/seller/` | orders board, menu, tables, refunds, analytics, stall settings, scan to claim |
+| **REST API** | `kantina/api/` | everything the pages above use (JSON + JWT) |
+| **ERP module** (internal) | `kantina/api/src/Erp.php` | item master (price, stock), stock movements, sales ledger, sales reports |
+| **CRM module** (internal) | `kantina/api/src/Crm.php` | customers and their order history, feedback tickets and replies |
+| **Admin pages** | `kantina/admin/` | the canteen admin's screens for the ERP and CRM modules |
 
-Kantina keeps a local copy of the ERP's prices and stock, refreshed by signed webhooks; every order is sent to the ERP as a sales order through a retrying outbox, so orders are never lost when the ERP is offline.
+It uses three **external APIs**: **Brevo** (transactional email), **Google Identity Services** (Sign in with Google) and **goQR.me** (QR codes).
 
 ---
 
 ## Repository layout
 
 ```
-kantina/          student pages, seller/ (store console), js/, api/ (Kantina REST API)
-erp/              api/ (ERP REST API), admin/ (ERP admin pages)
-crm/              api/ (CRM REST API), admin/ (CRM admin pages)
-database/         kantina.sql, kantina_erp.sql, kantina_crm.sql, install.php
-docs/             API reference, architecture notes
-tools/            dev helpers
-dev.sh            run all three apps without Apache (Mac/Linux)
+kantina/          student pages, seller/ (store console), admin/ (admin pages), js/, api/ (REST API)
+database/         kantina.sql (schema + demo data), install.php, tools/build_history.php
+docs/             API reference, architecture, testing and deployment guides, diagram
+tests/            smoke.php (end-to-end test)
+tools/            make-config.php, dev-router.php
+dev.sh            run Kantina without Apache (Mac/Linux)
 ```
-
-> `api/lib/` is identical in all three apps so each one can be deployed on its own.
-> Change it in `kantina/api/lib/` and run `php tools/sync-lib.php` to copy it to `erp/` and `crm/`.
 
 ---
 
@@ -45,22 +44,23 @@ You need **XAMPP** (PHP 8.1+ and MySQL/MariaDB) and Git.
    cd C:\xampp\htdocs          # or the Mac path above
    git clone https://github.com/ShaneValerie/IP-Project-Kantina-Group5.git
    ```
+   Already have the project somewhere else (e.g. in OneDrive)? Link it into `htdocs` instead of copying it (Windows PowerShell):
+   `New-Item -ItemType Junction -Path "C:\xampp\htdocs\IP-Project-Kantina-Group5" -Target "<your project folder>"`
 2. **Start Apache and MySQL** in the XAMPP control panel.
-3. **Create the databases** (from inside the project folder):
+3. **Create the database** (from inside the project folder):
    ```bash
    cd IP-Project-Kantina-Group5
    php database/install.php
    ```
    Windows: if `php` is not recognised, use `C:\xampp\php\php.exe database/install.php`.
    Different MySQL port or password? Add `--port=3307 --password=yourpass` and see *Custom settings* below.
-4. **Open the apps**
+4. **Open the app**
 
    | | URL |
    |---|---|
    | Student app | http://localhost/IP-Project-Kantina-Group5/kantina/ |
    | Store console | http://localhost/IP-Project-Kantina-Group5/kantina/seller/login.html |
-   | ERP admin | http://localhost/IP-Project-Kantina-Group5/erp/admin/ |
-   | CRM admin | http://localhost/IP-Project-Kantina-Group5/crm/admin/ |
+   | Admin pages (ERP + CRM) | http://localhost/IP-Project-Kantina-Group5/kantina/admin/ |
    | API health check | http://localhost/IP-Project-Kantina-Group5/kantina/api/health |
 
    (If you cloned into a different folder name, replace `IP-Project-Kantina-Group5` in the URLs.)
@@ -71,21 +71,21 @@ You need **XAMPP** (PHP 8.1+ and MySQL/MariaDB) and Git.
 |---|---|
 | Student app | `21-0942` (Ana Reyes) — also `22-1188`, `23-0571` |
 | Store console | `stall-01` Lola's Silog · `stall-02` Kape Kanto · `stall-03` Noodle Bar · `stall-04` Grill Station |
-| ERP admin / CRM admin | `admin` |
+| Admin pages | `admin` |
 
 Reset everything back to the demo data any time with `php database/install.php` again.
 
 ### Custom settings
 
-The defaults assume MySQL on `127.0.0.1:3306`, user `root`, no password, and the three app folders side by side.
-If yours differ, copy `config.sample.php` to `config.local.php` in **each** app folder (`kantina/`, `erp/`, `crm/`) and edit it. `config.local.php` is ignored by Git, so your passwords never get committed.
+The defaults assume MySQL on `127.0.0.1:3306`, user `root`, no password, database `kantina`.
+If yours differ, copy `kantina/config.sample.php` to `kantina/config.local.php` and edit it. `config.local.php` is ignored by Git, so your passwords never get committed.
 
 ### Mac/Linux alternative without Apache
 
 ```bash
 DB_PORT=3306 ./dev.sh
 ```
-Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 using PHP's built-in server.
+Starts Kantina on http://localhost:8000 with PHP's built-in server (admin pages at `/admin/`).
 
 ---
 
@@ -95,26 +95,24 @@ Starts Kantina on http://localhost:8000, the ERP on :8001 and the CRM on :8002 u
 |---|---|
 | **API reference** (every endpoint with example responses) | [`docs/API.md`](docs/API.md) |
 | **Interactive API docs** (Swagger UI, try requests) | `kantina/api/docs/` on any running server |
-| **Architecture**: system map, integration flows, tech stack | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
-| **Testing guide**: run it, automated test, page-by-page walkthroughs, failure tests | [`docs/TESTING.md`](docs/TESTING.md) |
+| **Architecture**: system map, modules, flows, tech stack | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · diagram [`docs/architecture.png`](docs/architecture.png) |
+| **Testing guide**: run it, automated test, page-by-page walkthroughs | [`docs/TESTING.md`](docs/TESTING.md) |
 | **Deployment guide**: step by step on the school server (dcism.org) | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
 ---
 
 ## Testing
 
-**Automated end-to-end test** (all three apps must be running):
+**Automated end-to-end test** (the app must be running):
 ```bash
-php tests/smoke.php                    # dev.sh ports 8000 / 8001 / 8002
-php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina http://localhost/IP-Project-Kantina-Group5/erp http://localhost/IP-Project-Kantina-Group5/crm
+php tests/smoke.php http://localhost/IP-Project-Kantina-Group5/kantina   # XAMPP
+php tests/smoke.php                                                    # dev.sh (port 8000)
 ```
-It checks sign-in and roles, ordering → ERP sales orders and stock, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), ERP stock webhooks, store console menu editing, duplicate and forged webhooks, reservations (party size, daily limit, food for a table, cancelling a table), refunds in the store console, pay-at-pickup counter orders, stalls cancelling while preparing (with the email), "not picked up" timing, kitchen capacity per slot, ERP analytics, CRM order history and feedback tickets, and the CRM's API key check (122 checks).
+It checks sign-in and roles (students, staff, admin), ordering with stock and the sales ledger, payment (including after a partial cancellation), refunds, the store console workflow, cancelling (stock comes back), stock counts and sold-out items, store console menu editing, the admin pages (restock, availability, stock history, reports, walk-in sales), reservations (party size, daily limit, food for a table), pay-at-pickup counter orders, stalls cancelling while preparing (with the email), "not picked up" timing, kitchen capacity per slot, analytics, customer history, feedback tickets with admin replies, QR codes, and that config and helper files are not served (140 checks).
 
-**Integrations status page**: `kantina/admin/integrations.html` (sign in with a staff account). It shows ERP (and CRM) health, the outbox with *Retry now*, received webhooks, emails, and *Sync from ERP now*.
+**Admin dashboard**: `kantina/admin/` (sign in as `admin`). It shows revenue, low stock, latest sales and tickets, top customers, and the **Recent emails** list (sent, logged or failed, with Brevo's error).
 
-**Manual "ERP offline" check**: take the ERP offline, place an order (it still succeeds), bring the ERP back, and press *Retry now*. The sales order appears in the ERP ledger. See [`docs/TESTING.md`](docs/TESTING.md) → D1 for how to do it on XAMPP and with `dev.sh` (renaming `erp/api/index.php` doesn't work: the ERP then answers 404, which Kantina treats as the order being refused).
-
-Full manual test plan (every page, the ERP and CRM admin, failure cases): [`docs/TESTING.md`](docs/TESTING.md).
+Full manual test plan (every page, the admin pages, failure cases): [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
@@ -122,29 +120,16 @@ Full manual test plan (every page, the ERP and CRM admin, failure cases): [`docs
 
 **Full step-by-step guide for the school server (dcism.org), including updates and troubleshooting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).** The summary below is for any PHP host.
 
-Each app is self-contained, so the cleanest layout is **one subdomain per system**:
-
-| Subdomain (example) | Upload the contents of | Database |
-|---|---|---|
-| `kantina.<domain>` | `kantina/` | `kantina` |
-| `kantina-erp.<domain>` | `erp/` | `kantina_erp` |
-| `kantina-crm.<domain>` | `crm/` | `kantina_crm` |
-
-Only one subdomain? Upload the three folders side by side (`/kantina`, `/erp`, `/crm`). Only one database? Import all three SQL files into it: the ERP and CRM tables have their own prefixes.
-
-1. **Create the databases** in the hosting panel and import, with phpMyAdmin → *Import*:
-   `database/kantina.sql`, `database/kantina_erp.sql`, `database/kantina_crm.sql`.
-   (Large file? `kantina_erp.sql` is about 650 KB. If the upload limit is lower, ask for it to be raised or import it from a terminal.)
-2. **Generate the config files** on the server, or in a *separate* clone on your laptop (not your XAMPP working copy, or your local setup will point at the live server). The keys and secrets have to match across the three apps:
+1. **Create one subdomain** (e.g. `kantina.<domain>`) and **one database** in the hosting panel.
+2. **Import** `database/kantina.sql` (phpMyAdmin → *Import*, or `php database/install.php --db=… --user=… --password=…` on the server). The file is about 670 KB because of the demo sales history.
+3. **Generate the config** on the server, or in a *separate* clone on your laptop (not your XAMPP working copy):
    ```bash
-   php tools/make-config.php \
-     --kantina-url=https://kantina.<domain> --erp-url=https://kantina-erp.<domain> --crm-url=https://kantina-crm.<domain> \
-     --db-host=localhost --db-user=<db user> --db-pass=<db password>
+   php tools/make-config.php --kantina-url=https://kantina.<domain> \
+     --db-host=localhost --db-name=<db name> --db-user=<db user> --db-pass=<db password>
    ```
-   This writes `config.local.php` into `kantina/`, `erp/` and `crm/`. Add `--brevo-key=… --from-email=…` to send real emails, and `--google-client-id=… --google-domain=usc.edu.ph` for Sign in with Google.
-3. **Upload** each folder's contents, including the hidden `.htaccess` files and `config.local.php`.
-4. **Check** `…/api/health` on Kantina and `…/api/v1/health` on the ERP and CRM. Each should say `"ok": true`.
-5. **Smoke test**, run from the copy that holds those `config.local.php` files (the test reads the live keys from them): `php tests/smoke.php https://kantina.<domain> https://kantina-erp.<domain> https://kantina-crm.<domain>`
+   This writes `kantina/config.local.php` with a new random login secret. Add `--brevo-key=… --from-email=…` to send real emails, and `--google-client-id=… --google-domain=usc.edu.ph` for Sign in with Google.
+4. **Upload** the contents of `kantina/` to the subdomain's web folder, including the hidden `.htaccess` files and `config.local.php`.
+5. **Check** `…/api/health` says `"ok": true`, then run `php tests/smoke.php https://kantina.<domain>` and re-import the database to reset the demo data.
 
 ---
 

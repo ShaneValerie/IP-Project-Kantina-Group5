@@ -340,7 +340,7 @@
     }
     if (status === "preparing") return { label: "Mark ready", action: "markReady", style: "solid" };
     if (status === "ready") {
-      // #82: an unpaid counter order is paid when it's picked up (the API records it in Kantina and the ERP).
+      // #82: an unpaid counter order is paid when it's picked up (the API also marks its sale paid).
       return order.pay_at_pickup
         ? { label: `Paid ${Fmt.peso(order.collect)} and picked up`, action: "complete", style: "solid" }
         : { label: "Complete", action: "complete", style: "outline" };
